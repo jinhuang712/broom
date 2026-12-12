@@ -4,6 +4,8 @@ language's own rule:
 
 - Go: a package under an `internal/` folder that only test code imports. Outside `internal/` a package may be a
   library's public API, which the repo's own tests alone import; one nothing imports is unused, not test code.
+- TS/JS: a file that only test code imports and its package.json names as no entry, or a workspace package other
+  packages name only as a dev dependency (testuse_js.py).
 - Rust: a crate that the repo's other crates name only as a dev-dependency, and a module that only a `#[cfg(test)]`
   `mod` item, or test code, declares (`testuse_rust.py`).
 - Swift: the files of a SwiftPM target that a test target depends on, that no product lists and that no target depends
@@ -17,15 +19,16 @@ path in a comment or a string is never taken for one; git finds the files worth 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Callable, Dict, List, Optional, Set
 
 from .gitutil import git
 from .reading import TOOL_TIMEOUT
 from .syntax import Rules, matches
 from .testrot import TEST_FILE
+from .testuse_js import Importers, JsUse
 from .testuse_rust import RustUse
 from .testuse_swift import SwiftUse
-from .toolchain import find_up
+from .toolchain import JS_EXTS, find_up
 
 GO_IMPORTS = Rules(only="^test-use-go-import$")  # test-use.yml
 INTERNAL = "internal"  # Go lets only the tree above such a folder import what is under it
@@ -37,7 +40,8 @@ class TestCode:
     def __init__(self, repo: Path) -> None:
         self.repo = repo.resolve()
         self.known: Dict[str, bool] = {}
-        self.asking: Set[str] = set()  # the packages being judged, so a cycle of imports ends
+        self.asking: Set[str] = set()  # the packages and files being judged, so a cycle of imports ends
+        self.js = JsUse(self.repo, self)
         self.rust = RustUse(self.repo, self)
         self.swift = SwiftUse(self.repo)
 
@@ -46,29 +50,34 @@ class TestCode:
         if TEST_FILE.search(rel):
             return True
         if rel.endswith(".go"):
-            return self.go_package(rel.rsplit("/", 1)[0] if "/" in rel else "")
+            folder = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            return self.judged(f"go:{folder}", lambda: (self.go_importers(folder), []))
+        if Path(rel).suffix in JS_EXTS:
+            return self.js.in_test_package(rel) or self.judged(f"js:{rel}", lambda: self.js.importers(rel))
         if rel.endswith(".swift"):
             return self.swift(rel)
         if rel.endswith(".rs"):
             return self.rust(rel)
         return False
 
-    def go_package(self, folder: str) -> bool:
-        """Whether the Go package in `folder` (relative to the repo) is test code: under `internal/`, imported, and
-        imported by test code alone. A package in a cycle of imports being judged counts as code."""
-        key = f"go:{folder}"
+    def judged(self, key: str, importers: Callable[[], Importers]) -> bool:
+        """Whether the package or file `key` names is test code: `importers` gives the files that import it and
+        those that may, and at least one must import it and all must be test code. One met again in a cycle of
+        imports being judged counts as code there."""
         if key not in self.known:
             if key in self.asking:
                 return False
             self.asking.add(key)
-            importers = self.go_importers(folder) if INTERNAL in folder.split("/") else []
+            found, guessed = importers()
+            judged = bool(found) and all(self(rel) for rel in found + guessed)
             self.asking.discard(key)
-            self.known[key] = bool(importers) and all(self(rel) for rel in importers)
+            self.known[key] = judged
         return self.known[key]
 
     def go_importers(self, folder: str) -> List[str]:
-        """The Go files of the repo, relative to it, that import the package in `folder`, outside the package."""
-        path = go_import_path(self.repo, folder)
+        """The Go files of the repo, relative to it, that import the package in `folder`, outside the package; none
+        for a package outside `internal/`."""
+        path = go_import_path(self.repo, folder) if INTERNAL in folder.split("/") else None
         if path is None:
             return []
         quoted = f'"{path}"'
