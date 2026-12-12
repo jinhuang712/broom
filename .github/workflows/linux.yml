@@ -1,7 +1,8 @@
 # The suite on Linux, which INSTALL lists as untested until this passes. It runs on a push to main, which happens at a
 # release, and by hand; the macOS runs are the author's own. The runner's own python3 is what a Linux user has. The
 # hook tests need jscpd 5, since without it every hook adds a note that it is missing; besides it only the Python-side
-# tools are installed, and a test whose tool is missing skips.
+# tools are installed, and a test whose tool is missing skips. The runner's Swift toolchain is left off PATH: Swift's
+# checks are made for macOS only (swift-linux-source-caller), so the Swift tests skip here.
 name: Linux
 
 on:
@@ -21,4 +22,8 @@ jobs:
       - name: Tools
         run: pipx install ruff && pipx install ast-grep-cli && npm install --global jscpd@5
       - name: Suite
-        run: python3 --version && python3 tests/run.py
+        run: |
+          PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -i swift | paste -sd: -)
+          export PATH
+          if command -v swift; then echo "swift is still on PATH"; exit 1; fi
+          python3 --version && python3 tests/run.py

@@ -4,7 +4,7 @@
 
 4 things must be in place first:
 
-- macOS, where broom is developed and tested. Linux has what broom needs and has not been run. Windows is not supported: broom locks files and ends process groups in ways only those two have.
+- macOS, where broom is developed and tested. Linux has what broom needs, and CI runs the test suite there at each push to main; Swift's checks are made and tested on macOS only, and on Linux a caller in a package's own sources can go unnamed. Windows is not supported: broom locks files and ends process groups in ways only those two have.
 - Claude Code 2.1.271 or later (tested together with all six language servers on 2.1.329), or Antigravity (AGY).
 - Python 3.9 or later as `python3`. macOS's system Python works: the test suite passed on its 3.9.6 on 2026-11-17.
 - git.
