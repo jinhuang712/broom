@@ -49,8 +49,8 @@ Each tool gets five minutes. One that isn't installed is named once with its ins
 
 Known vulnerabilities come from osv-scanner, which sends the names and versions of the packages in the lockfiles to a public database. Nothing starts it but the `--vulnerabilities` flag. A lockfile it gives in several results is one row. A fix that the database names by a commit is left out, since it is no version.
 
-- A tool broom can do without is listed and never asked for
-- Known vulnerabilities are looked up only on request
+- *A tool broom can do without is listed and never asked for*
+- *Known vulnerabilities are looked up only on request*
 
 ---
 
@@ -64,3 +64,5 @@ Smells match across the two measurings by file, smell and the function's name, e
 A tool that can't run in the temporary tree, as when its dependencies are installed only in the working tree, leaves a note on one side only. The smells of that tool are then left out of every count and list, and the report names the kinds that are not comparable. A tool that fails there without a note is not caught.
 
 The caches golangci-lint and clippy make for the temporary path stay until their count bound trims them: the newest 20 golangci-lint caches and 10 clippy build folders are kept.
+
+<!-- pmo-doc: 0.1.11 -->

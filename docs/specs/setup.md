@@ -19,7 +19,7 @@ The scan flags missing configs, collapsed to one fix at the repo root since conf
 
 The tools registry marks some tools as optional. The doctor lists those for the repo's languages after the gaps, found by name alone and never run. They are no items of the scan, so they never reach the repo's health, its fixes or the session start. A note that says an optional tool is missing is shown by `broom diagnose` and `broom smells` and never by a hook.
 
-- A tool broom can do without is listed and never asked for
+- *A tool broom can do without is listed and never asked for*
 
 In a repo with TS/JS it asks which dependency-cruiser the cycle check would run. One that can't read the repo's TypeScript counts as missing, with the reason in the item. The fix is always the same command, which installs broom's own copy under its data directory, so it is one command for every repo of the machine. The TypeScript language server is asked the same way: one that can't start in the repo counts as missing, and the same command is its fix.
 
@@ -52,7 +52,7 @@ SessionStart speaks only when there is an actionable notice: unanswered setup ga
 
 `doctor --json` offers `fix_global`, the same fixes with JS tools installed globally instead of as devDependencies. `broom setup --reset` clears the list.
 
-- Setup answers are remembered by kind of gap for every repo
+- *Setup answers are remembered by kind of gap for every repo*
 
 ---
 
@@ -60,3 +60,5 @@ SessionStart speaks only when there is an actionable notice: unanswered setup ga
 ## Fix commands
 
 Fixes come out as ready commands. JS/TS and CSS tools install as devDependencies with the project's package manager, with `-w` or `-W` at pnpm and yarn workspace roots. The rest go through brew, go install, rustup, uv, npm, swiftly or `xcode-select --install`.
+
+<!-- pmo-doc: 0.1.11 -->

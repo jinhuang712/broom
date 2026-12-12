@@ -95,7 +95,7 @@ What broom finds in a repo lives in `.broom/` at the root of the repo's main che
 
 The rest lives per host: in `~/.claude/plugins/data/broom-broom/` (falling back to `broom-claude-code-broom/` if present) for Claude Code, and in `~/.gemini/antigravity/plugin_data/<plugin>/` or `~/.gemini/config/plugins/data/broom/` for Antigravity. It holds the tools' caches, sessions and claims, setup answers, the doctor's cache, the hook trace, any pending AGY notices (`agy-pending.jsonl`) and an index of the repos that have a `.broom/`. A repo whose `.broom/` git tracks, or whose root broom can't write, keeps its records in a folder there.
 
-- What broom finds in a repo lives in the repo's `.broom/`
+- *What broom finds in a repo lives in the repo's `.broom/`*
 
 - [Hook limits](hook-limits.md)
 - [Record](record.md)
@@ -108,3 +108,5 @@ The rest lives per host: in `~/.claude/plugins/data/broom-broom/` (falling back 
 They run the hooks and commands end to end against temporary repos.
 
 They live in `tests/`.
+
+<!-- pmo-doc: 0.1.11 -->

@@ -24,8 +24,8 @@ A commit made before that second is not the turn's, though the turn may bring it
 
 A many-file edit through Serena names no files, so the turn's end takes the repo's changed files instead.
 
-- The turn's changes come from a snapshot at the prompt, not only from edit records
-- A commit counts as the turn's when it was made after the prompt
+- *The turn's changes come from a snapshot at the prompt, not only from edit records*
+- *A commit counts as the turn's when it was made after the prompt*
 
 ---
 
@@ -36,7 +36,7 @@ A Stop hook fires whenever Claude finishes responding, not only when the work is
 
 A turn in plan mode is not checked.
 
-- The turn-end check waits while background work runs
+- *The turn-end check waits while background work runs*
 
 ---
 
@@ -62,8 +62,8 @@ A test run's note holds what it tested: the commit of the repo it ran in, and th
 
 An accept of the finding is kept in the turn's directory and not among the known issues, so it holds for that turn only.
 
-- A test run is known by the hook events of its command, and its accept holds for one turn
-- A test run is noted again after its command
+- *A test run is known by the hook events of its command, and its accept holds for one turn*
+- *A test run is noted again after its command*
 
 ---
 
@@ -74,8 +74,8 @@ Ending the turn is how Claude asks the user anything, so a block would keep a qu
 
 The question leaves a mark in the session's directory. The next prompt holds the user's answer, so a synchronous hook tells Claude then which findings it asked about, from the record, and the async prompt hook checks their files again: one found gone is recorded as fixed and told as gone on a later turn. Without the mark, the synchronous hook is a shell test that exits before Python starts.
 
-- A turn can end with a question to the user, which passes nothing
-- An open finding comes back until it ends
+- *A turn can end with a question to the user, which passes nothing*
+- *An open finding comes back until it ends*
 
 ---
 
@@ -84,4 +84,6 @@ The question leaves a mark in the session's directory. The next prompt holds the
 
 Hooks run inside subagents too, with an agent id. A subagent's edits are recorded under it, and its own end checks them. The block goes to the subagent as its next instruction.
 
-- A subagent's end checks its own edits
+- *A subagent's end checks its own edits*
+
+<!-- pmo-doc: 0.1.11 -->

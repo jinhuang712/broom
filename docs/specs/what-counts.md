@@ -26,11 +26,11 @@ A known issue never expires. It stays known until its code changes, which makes 
 
 A smell that stands in code no change touches never blocks, so it is accepted another way: by its kind and its place, with the user's agreement, as `broom known --accept WHY --agreed --smell KIND FILE[:LINE]`. Each occurrence is keyed by its file, its kind and the text of its line. A sized smell is keyed by its message, which holds its name, its size and its limit, and by the text of its first line. `broom smells`, `broom diagnose` and the session note collapse a known one: no list shows it, every total counts it, and the first line says how many are collapsed. A check that has something to say adds one line with how many known issues in its files it collapsed, and a check with nothing to say stays silent. The hooks don't read these entries, since a standing smell reaches a hook only once its code changed.
 
-- Every finding passes fixed, or accepted with a reason
-- A known issue never expires
-- Prune drops a known issue that no check raises any more
-- A standing smell is accepted with the user's agreement
-- What broom finds in a repo lives in the repo's `.broom/`
+- *Every finding passes fixed, or accepted with a reason*
+- *A known issue never expires*
+- *Prune drops a known issue that no check raises any more*
+- *A standing smell is accepted with the user's agreement*
+- *What broom finds in a repo lives in the repo's `.broom/`*
 
 ---
 
@@ -38,3 +38,5 @@ A smell that stands in code no change touches never blocks, so it is accepted an
 ## Notes
 
 A missing tool, a timeout and a fallback each make a note. A note is shown once per session, so a missing tool is mentioned once and not at every check.
+
+<!-- pmo-doc: 0.1.11 -->

@@ -24,7 +24,7 @@ A commit or a stop that a tool kept from finishing is never blocked for it, and 
 
 A check that ran out of time after 10 seconds is skipped until the repo's HEAD moves, in every session, with a note. A session scan that ran out of time keeps what it counted as a floor and runs again at the next session start.
 
-- A hook run is cut at 30 seconds instead of waiting for its tools
+- *A hook run is cut at 30 seconds instead of waiting for its tools*
 
 ---
 
@@ -33,7 +33,7 @@ A check that ran out of time after 10 seconds is skipped until the repo's HEAD m
 
 Each tool a hook starts is kept to a quarter of the cores through `GOMAXPROCS`, `RAYON_NUM_THREADS` and `CARGO_BUILD_JOBS`, unless the user set them.
 
-- A hook's tools are kept to a quarter of the cores, not lowered in priority
+- *A hook's tools are kept to a quarter of the cores, not lowered in priority*
 
 ---
 
@@ -46,7 +46,7 @@ The input Claude Code sends is read until it parses, not until its pipe closes. 
 
 A hook still running after 20 seconds writes `hook-trace.log` in the data directory: where each thread is, and which processes it started and hasn't heard from.
 
-- A command writes to files, not pipes
+- *A command writes to files, not pipes*
 
 ---
 
@@ -68,4 +68,6 @@ golangci-lint gets a results cache per module path. The shared cache matches pac
 
 A hook's own failure never blocks: a broken check lets the commit, the edit or the stop through.
 
-- `tsc` runs without `--incremental`, and jscpd scans the whole repo each time
+- *`tsc` runs without `--incremental`, and jscpd scans the whole repo each time*
+
+<!-- pmo-doc: 0.1.11 -->

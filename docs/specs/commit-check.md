@@ -30,7 +30,7 @@ command call ─▶ commit/maytest prefilter ─▶ mentions git and commit? ─
 
 A commit with `--no-verify` or `--dry-run` is not checked.
 
-- The commit hook reads every Bash call instead of matching `if` patterns
+- *The commit hook reads every Bash call instead of matching `if` patterns*
 
 ---
 
@@ -52,9 +52,9 @@ A blocked finding passes fixed, or after `broom known --accept "<why>"`, which r
 
 A hint denies the commit as a block does. A nit, which is a slight smell, goes into the commit's context without a denial.
 
-- Every finding passes fixed, or accepted with a reason
-- A smell past the hard limit blocks like a type error
-- One plugin serves Claude Code and Antigravity through a thin host adapter
+- *Every finding passes fixed, or accepted with a reason*
+- *A smell past the hard limit blocks like a type error*
+- *One plugin serves Claude Code and Antigravity through a thin host adapter*
 
 ---
 
@@ -67,7 +67,7 @@ Where it is installed, it is the commit check, and the PreToolUse hook only form
 
 git hands its hook `GIT_DIR` in a linked worktree, and a `GIT_WORK_TREE` of `.` under `--work-tree`. With either set, git takes the directory it runs in for the top of the work tree. So the repo is asked of git once, where the hook runs, and never in a file's own folder. In a work tree with no `.git`, jscpd can't read the base, so clones aren't measured there, with a note.
 
-- git's own hook checks without formatting, and is the commit check where it is installed
+- *git's own hook checks without formatting, and is the commit check where it is installed*
 
 ---
 
@@ -75,3 +75,5 @@ git hands its hook `GIT_DIR` in a linked worktree, and a `GIT_WORK_TREE` of `.` 
 ## Checked once
 
 Content that passed is recorded by git's blob id, broom's version and the repo's `.broom.json`, with no expiry, and the newest 20,000 records are kept. Claude's own commit isn't checked by both hooks, nor again at the turn's end. Only content that passed with no hint, no block and no timeout is recorded, file by file.
+
+<!-- pmo-doc: 0.1.11 -->

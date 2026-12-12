@@ -17,7 +17,7 @@ A smell the known-issue store holds is collapsed: the hotspots and the worst sme
 
 Asked for function or type lengths alone, it measures a second time with that soft limit at 1, so the tools report every function or type. The rows under the real limit fill what `--top` leaves after the smells. The measurement cache keeps rows by the limits they were measured under, so these never reach a check.
 
-- A standing smell is accepted with the user's agreement
+- *A standing smell is accepted with the user's agreement*
 
 ---
 
@@ -28,7 +28,7 @@ The repo is scanned once per commit, cached by HEAD. The scan runs in an async h
 
 On a 2,376-file repo the scan took 13 to 36 seconds. On a 3,184-file repo it took 20.7 seconds cold and 4.0 warm. A repo of more than 5,000 files is not scanned at session start.
 
-- The session scan runs in an async hook
+- *The session scan runs in an async hook*
 
 ---
 
@@ -39,4 +39,6 @@ When open smells past the hard limit exist and haven't been dismissed at this co
 
 `broom smells --dismiss` records the count of severe smells. Once dismissed, or once every severe smell is accepted as known, the session note stays quiet at session start until the count of severe smells grows. Totals in `broom smells`, `broom diagnose` and `broom sweep` still keep the collapsed counts.
 
-- broom offers a cleanup and never starts one
+- *broom offers a cleanup and never starts one*
+
+<!-- pmo-doc: 0.1.11 -->

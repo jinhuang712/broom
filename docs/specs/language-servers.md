@@ -33,8 +33,8 @@ broom's own copy lives under its data directory. The command that installs its d
 
 The choice follows the session's directory: one server per session, so a monorepo gets the TypeScript at its root.
 
-- typescript-language-server is the TypeScript server, and `tsc --lsp` the fallback
-- broom's own copy holds the TypeScript server too
+- *typescript-language-server is the TypeScript server, and `tsc --lsp` the fallback*
+- *broom's own copy holds the TypeScript server too*
 
 ---
 
@@ -53,3 +53,5 @@ vscode-langservers-extracted, which ships the CSS server, last released in May 2
 ## Swift in an Xcode project
 
 sourcekit-lsp reads an Xcode project without a `Package.swift` one file at a time. A call into another file shows as "Cannot find … in scope", and errors within the file are real. A build server that bridges Xcode's build settings, such as xcode-build-server, fixes that. broom doesn't set one up.
+
+<!-- pmo-doc: 0.1.11 -->

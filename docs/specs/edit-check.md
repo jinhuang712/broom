@@ -20,7 +20,7 @@ Only what judges one file in tens of milliseconds runs here: ruff · oxlint with
 
 What needs a build, a Node start with a project's own plugins or the whole repo waits for the commit: clippy · golangci-lint · tsc · swift build · ESLint · stylelint · jscpd.
 
-- After an edit broom formats and runs what is judged in milliseconds
+- *After an edit broom formats and runs what is judged in milliseconds*
 
 ---
 
@@ -37,3 +37,5 @@ On the first edit to a code file in a repo by a session or subagent (when `check
 ## Switches
 
 `check_on` at `off` turns the check off. `format_on` at `commit` or `off` turns the format after an edit off. An edit of a file with no language, outside a repo or excluded by `.broom.json` costs what it did before.
+
+<!-- pmo-doc: 0.1.11 -->

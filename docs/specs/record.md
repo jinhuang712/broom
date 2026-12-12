@@ -23,7 +23,7 @@ ledger.jsonl ◀─────────────────────�
 
 Each repo's ledger is `ledger.jsonl` in its `.broom/`, one JSON object per line. A record of no repo goes to a folder of the data directory, and `broom report --all` reads every repo the data directory's index names. Every line holds the time, the repo, the event and the hook it came from. The repo is the main worktree's root, so a repo and its linked worktrees share one record. A file is given relative to its own worktree's root.
 
-- What broom finds in a repo lives in the repo's `.broom/`
+- *What broom finds in a repo lives in the repo's `.broom/`*
 
 10 events:
 
@@ -102,9 +102,9 @@ The run lines give the seconds of a whole check, grouped by moment: git's hook a
 
 Without paths and with `--all`, a repo in a temporary folder is left out: the system's temporary folder, `/tmp` and `/var/folders`, as given and resolved. The first line says how many were left out.
 
-- A question that nothing ended counts against its rule
-- The fix rate counts only what broom blocked
-- A rule seldom fixed is told, never tiered
+- *A question that nothing ended counts against its rule*
+- *The fix rate counts only what broom blocked*
+- *A rule seldom fixed is told, never tiered*
 
 ---
 
@@ -117,4 +117,6 @@ Before telling at a session's start, broom checks the files of the open findings
 
 A smell's message changes when it is measured with no base to compare with, so a finding is matched by its file, tool, rule and spot, and a block line written before 0.30.0 by its file, tool and rule.
 
-- An open finding comes back until it ends
+- *An open finding comes back until it ends*
+
+<!-- pmo-doc: 0.1.11 -->
