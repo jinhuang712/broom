@@ -2,6 +2,19 @@
 
 ---
 
+## 0.33.3 — 2026-12-12
+
+---
+
+### Fixed
+
+- A test run piped into another command before `set -o pipefail` no longer counts as passed, since the pipe exits as its last command does. The turn's end says the run proves nothing and to run it after `set -o pipefail`, and the limits card asks for test runs in the foreground and unpiped or after pipefail.
+- A test run that goes on in the background, started there or moved there once it ran past its timeout, counts only once its task's output file ends with Claude Code's `[exited with code N]` line: as passed on 0, as failed on any other code, and as proving nothing until then. A live session showed that the Stop hook lists running tasks alone, so the task's status can't tell how it ended.
+- A commit another session made in the same checkout no longer counts as the turn's. Each session notes the commits that its own `git commit` commands add to HEAD's reflog, and the turn's end leaves out the ones another session noted. A commit made by a script or by a person still counts.
+- A file that a turn only takes into git, committed with the modification time and size it had at the prompt, no longer counts as code the turn wrote.
+
+---
+
 ## 0.33.2 — 2026-12-12
 
 ---
