@@ -4,6 +4,8 @@ language's own rule:
 
 - Go: a package under an `internal/` folder that only test code imports. Outside `internal/` a package may be a
   library's public API, which the repo's own tests alone import; one nothing imports is unused, not test code.
+- Swift: the files of a SwiftPM target that a test target depends on, that no product lists and that no target depends
+  on but test code (`testuse_swift`).
 
 A judge reads only what the file it is asked about needs, and keeps each answer for the run: a check of a change asks
 about the files it measures, not the whole repo. The imports are read from the syntax tree (`test-use.yml`), so a
@@ -19,6 +21,7 @@ from .gitutil import git
 from .reading import TOOL_TIMEOUT
 from .syntax import Rules, matches
 from .testrot import TEST_FILE
+from .testuse_swift import SwiftUse
 from .toolchain import find_up
 
 GO_IMPORTS = Rules(only="^test-use-go-import$")  # test-use.yml
@@ -32,6 +35,7 @@ class TestCode:
         self.repo = repo.resolve()
         self.known: Dict[str, bool] = {}
         self.asking: Set[str] = set()  # the packages being judged, so a cycle of imports ends
+        self.swift = SwiftUse(self.repo)
 
     def __call__(self, rel: str) -> bool:
         """Whether the file `rel` is test code: by its path, else by who uses it, where its language has a rule."""
@@ -39,6 +43,8 @@ class TestCode:
             return True
         if rel.endswith(".go"):
             return self.go_package(rel.rsplit("/", 1)[0] if "/" in rel else "")
+        if rel.endswith(".swift"):
+            return self.swift(rel)
         return False
 
     def go_package(self, folder: str) -> bool:

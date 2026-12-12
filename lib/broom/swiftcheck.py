@@ -54,20 +54,25 @@ def target_dir(package: Path, target: dict) -> Optional[Path]:
     return next((package / root / target["name"] for root in roots if (package / root / target["name"]).is_dir()), None)
 
 
-def targets(package: Path, swift: str, timeout: float) -> Optional[List[Target]]:
-    """The Swift targets of `package` from its manifest, read into a scratch path that is thrown away; None when
-    the manifest can't be read in time."""
+def manifest(package: Path, swift: str, timeout: float) -> Optional[dict]:
+    """The manifest of `package` as `swift package dump-package` gives it, read into a scratch path that is thrown
+    away; None when it can't be read in time."""
     with tempfile.TemporaryDirectory(prefix="broom-swiftpm-") as scratch:
         rc, out, _ = run([swift, "package", "--scratch-path", scratch, "dump-package"], package,
                          timeout=min(timeout, MANIFEST_SECONDS))
     try:
-        manifest = json.loads(out) if rc == 0 else None
+        return json.loads(out) if rc == 0 else None
     except ValueError:
-        manifest = None
-    if manifest is None:
+        return None
+
+
+def targets(package: Path, swift: str, timeout: float) -> Optional[List[Target]]:
+    """The Swift targets of `package` from its manifest; None when the manifest can't be read in time."""
+    manifest_json = manifest(package, swift, timeout)
+    if manifest_json is None:
         return None
     out_targets: List[Target] = []
-    for t in manifest.get("targets") or []:
+    for t in manifest_json.get("targets") or []:
         where = target_dir(package, t)
         if where is None or t.get("type") in ("system", "binary", "plugin"):
             continue
