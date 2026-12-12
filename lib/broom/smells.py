@@ -23,6 +23,7 @@ from .change import Change
 from .clones import Clone, Unused, find_clones, find_unused
 from .codelines import CodeLines, code_lines
 from .embeds import embedded
+from .named import named_in_code
 from .pages import page_scripts
 from .config import (
     DEAD_CODE, NIT, NOTED, SMELL_PRESENCE, for_tests as for_tests, moved as moved, repo_config, repo_limits, setting,
@@ -248,10 +249,11 @@ def unused_smells(repo: Path, unused: List[Unused], scope: set, base: Optional[s
 
 
 def dead_code(repo: Path, keep: Maintained, notes: List[str]) -> List[Unused]:
-    """The dead code jscpd finds in the repo, where a file a Go or Rust program embeds, or an HTML page loads, is an
-    entry point: the program or the page uses it, and it uses what it imports."""
+    """The dead code jscpd finds in the repo, where a file a Go or Rust program embeds, an HTML page loads or other
+    code names by path is an entry point: what loads it uses it, and it uses what it imports."""
     skips = keep.dead_code_skips()
-    return find_unused(repo, skips, notes, embedded(repo, keep, skips, notes) + page_scripts(repo, keep, skips))
+    entries = embedded(repo, keep, skips, notes) + page_scripts(repo, keep, skips)
+    return find_unused(repo, skips, notes, entries + named_in_code(repo, keep, skips, notes))
 
 
 def touched_function(repo: Path, f: Found, lines: Set[int], lim: RepoLimits) -> List[Smell]:

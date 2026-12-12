@@ -1,0 +1,54 @@
+# A path in a string that ends with the name of a code file jscpd reads (lib/broom/named.py): a script code runs or a
+# file it opens by path, such as `subprocess.run(["node", "scripts/job.js"])`. An import's own path is no such name,
+# since jscpd follows imports itself and a file only dead code imports must stay dead. These name no smell.
+id: named-path-py
+language: Python
+rule:
+  kind: string_content
+  regex: '\.(py|[cm]?[jt]sx?)$'
+  pattern: $PATH
+---
+id: named-path-js
+language: JavaScript
+rule:
+  kind: string_fragment
+  regex: '\.(py|[cm]?[jt]sx?)$'
+  pattern: $PATH
+  not:
+    any:
+      - inside: { kind: string, inside: { any: [kind: import_statement, kind: export_statement], field: source } }
+      - inside:
+          kind: string
+          inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^(require|import)$' } }
+---
+id: named-path-ts
+language: TypeScript
+rule:
+  kind: string_fragment
+  regex: '\.(py|[cm]?[jt]sx?)$'
+  pattern: $PATH
+  not:
+    any:
+      - inside: { kind: string, inside: { any: [kind: import_statement, kind: export_statement], field: source } }
+      - inside:
+          kind: string
+          inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^(require|import)$' } }
+---
+id: named-path-tsx
+language: Tsx
+rule:
+  kind: string_fragment
+  regex: '\.(py|[cm]?[jt]sx?)$'
+  pattern: $PATH
+  not:
+    any:
+      - inside: { kind: string, inside: { any: [kind: import_statement, kind: export_statement], field: source } }
+      - inside:
+          kind: string
+          inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^(require|import)$' } }
