@@ -7,7 +7,7 @@ import unittest
 from support import BroomCase
 
 from broom import doctor
-from broom.testcmd import is_test_run, test_dirs
+from broom.testcmd import is_test_run, piped_test_part, test_dirs
 
 RUNNERS = (
     "pytest", "pytest -q tests/test_a.py", "python3 -m pytest", "python -m unittest discover -s tests", "tox -e py39",
@@ -71,6 +71,23 @@ class RecognizerTest(BroomCase):
             self.assertEqual(item.status, status, f"{text}: {item.detail}")
         r = self.repo({".broom.json": '{"test_commands": ["just check", "bazel test"]}'})
         self.assertIn("2 test command(s)", doctor.check_repo_file(r)[0].detail)
+
+
+class PipedTest(unittest.TestCase):
+    """A test run piped into another command before pipefail is on exits as that command does."""
+
+    def test_the_piped_part_is_named_with_the_command_it_pipes_into(self) -> None:
+        for command, part in (("pytest -q 2>&1 | tail -5", "pytest -q | tail -5"),
+                              ("git status; cd x && python3 tests/run.py 2>&1 | tail -3", "python3 tests/run.py | tail -3"),
+                              ("go test ./... |& grep FAIL", "go test ./... |& grep FAIL"),
+                              ("echo start | cat; npm test | tee log", "npm test | tee log")):
+            self.assertEqual(piped_test_part(command), part, command)
+
+    def test_a_run_whose_exit_tells_has_no_piped_part(self) -> None:
+        for command in ("pytest -q", "pytest > out.txt 2>&1", "pytest || echo failed", "echo pytest | cat",
+                        "set -o pipefail; pytest | tail", "set -euo pipefail\npytest | tail", "setopt PIPE_FAIL; jest | tee x",
+                        "pytest 'unclosed"):
+            self.assertIsNone(piped_test_part(command), command)
 
 
 if __name__ == "__main__":

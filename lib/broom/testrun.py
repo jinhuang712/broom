@@ -33,7 +33,7 @@ from .gitutil import git, git_root, main_worktree
 from .owncommits import note_before, note_made
 from .passed import rel_paths, worktree_blobs
 from .state import append_line, read_lines, session_dir
-from .testcmd import piped_test_run, test_dirs
+from .testcmd import piped_test_part, test_dirs
 
 MAX_COMMAND = 500  # characters of a command a note keeps
 MAX_SHOWN = 100  # characters of a command a finding shows
@@ -83,17 +83,18 @@ def note_start(data: dict, command: str, dirs: List[Path]) -> None:
     from .testtree import snapshot  # the work tree is read only for a test run
 
     roots = dict.fromkeys(root for root in (git_root(d) for d in dirs) if root)
-    why = unproven(data, command)
-    note_run(data, command, repos=[snapshot(root) for root in roots], **({"unproven": why} if why else {}))
+    note_run(data, command, repos=[snapshot(root) for root in roots], **unproven(data, command))
 
 
-def unproven(data: dict, command: str) -> Optional[str]:
-    """What keeps the exit of the test `command` from telling whether the tests passed: it runs in the background, or
-    pipes the tests' output into another command before pipefail is on. None when its exit tells."""
+def unproven(data: dict, command: str) -> Dict[str, str]:
+    """What keeps the exit of the test `command` from telling whether the tests passed, as fields of its note: it runs
+    in the background, or pipes the tests' output into another command before pipefail is on, with the `part` of the
+    line that does. Empty when its exit tells."""
     if (data.get("tool_input") or {}).get("run_in_background"):
-        return BACKGROUND
+        return {"unproven": BACKGROUND}
     custom = repo_config(Path(data.get("cwd") or os.getcwd())).get("test_commands")
-    return PIPED if piped_test_run(command, custom) else None
+    part = piped_test_part(command, custom)
+    return {"unproven": PIPED, "part": part} if part else {}
 
 
 def background_output(data: dict) -> Optional[str]:
@@ -213,8 +214,8 @@ def test_runs(rows: List[dict], root: Path) -> List[dict]:
         else:
             exits[i] = f"Exit code {code} in the background"
     main = str(main_worktree(root))
-    return [{"cmd": s["cmd"], "exit": exits.get(i), "unproven": s.get("unproven"), "head": snap.get("head"),
-             "dirty": snap.get("dirty")}
+    return [{"cmd": s["cmd"], "exit": exits.get(i), "unproven": s.get("unproven"), "part": s.get("part"),
+             "head": snap.get("head"), "dirty": snap.get("dirty")}
             for i, s in enumerate(starts) for snap in s.get("repos") or [] if snap.get("main") == main]
 
 
@@ -284,7 +285,8 @@ def unproven_note(runs: List[dict], seen: List[Set[str]], missing: List[str]) ->
     finding, so the next run is one that proves."""
     last = next((run for run, c in zip(reversed(runs), reversed(seen)) if c & set(missing)), None)
     why = WHY_UNPROVEN.get(str(last.get("unproven"))) if last and last["exit"] is None else None
-    return f"; `{one_line(last['cmd'])}` proves nothing: {why}" if last and why else ""
+    shown = (last.get("part") or last["cmd"]) if last else ""  # the piped part of a longer line, which the user changes
+    return f"; `{one_line(shown)}` proves nothing: {why}" if why else ""
 
 
 def off_here(repo: Path) -> bool:

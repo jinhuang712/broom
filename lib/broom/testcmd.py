@@ -186,6 +186,8 @@ def operated_parts(command: str) -> List[Tuple[List[str], str]]:
         for tok in lex:
             if tok and set(tok) <= set(OPERATOR_CHARS):
                 target = "<" in tok or ">" in tok
+                if target and words and words[-1].isdigit():
+                    words.pop()  # the file descriptor of `2>&1`, which the operator split off
                 if not target:
                     out.append((words, tok))
                     words = []
@@ -204,15 +206,18 @@ def sets_pipefail(words: Sequence[str]) -> bool:
     return words[:1] in (["set"], ["setopt"]) and any("pipefail" in w.lower().replace("_", "") for w in words[1:])
 
 
-def piped_test_run(command: str, custom: object = None) -> bool:
-    """Whether a part of the Bash `command` that runs tests sends its output into a pipe before pipefail is on: the
-    pipe's exit is then its last command's, so the command's exit tells nothing of the tests."""
+def piped_test_part(command: str, custom: object = None) -> Optional[str]:
+    """The part of the Bash `command` that runs tests and sends its output into a pipe before pipefail is on, with the
+    command it pipes into, as words (`pytest -q | tail -5`): the pipe's exit is that command's, so the line's exit
+    tells nothing of the tests. None when no part does."""
     pipefail = False
-    for words, op in operated_parts(command):
+    parts = operated_parts(command)
+    for i, (words, op) in enumerate(parts):
         pipefail = pipefail or sets_pipefail(unwrapped(words))
         if op in PIPES and not pipefail and part_runs_tests(words, custom, 0):
-            return True
-    return False
+            into = parts[i + 1][0] if i + 1 < len(parts) else []
+            return " ".join([shlex.join(words), op, shlex.join(into)]).strip()
+    return None
 
 
 def is_test_run(command: str, custom: object = None, *, depth: int = 0) -> bool:

@@ -286,12 +286,12 @@ class UnprovenRunTest(TestRunCase):
     def test_a_run_piped_into_another_command_proves_nothing_until_pipefail_is_on(self) -> None:
         r = self.code_repo()
         self.change(r)
-        piped = "python3 -m pytest -q 2>&1 | tail -5"
+        piped = "git status --short; python3 -m pytest -q 2>&1 | tail -5"
         self.bash(r, piped)
         self.ran(r, piped)  # tail exited 0, whatever pytest did
         reason = self.stop(r)["reason"]
-        self.assertIn(f"{NOT_RUN_LINE}: a.py; `{piped}` proves nothing: its exit is that of the command it is piped "
-                      "into; run it after `set -o pipefail`", reason)
+        self.assertIn(f"{NOT_RUN_LINE}: a.py; `python3 -m pytest -q | tail -5` proves nothing: its exit is that of the "
+                      "command it is piped into; run it after `set -o pipefail`", reason, "the part that ran the tests")
         guarded = f"set -o pipefail; {piped}"
         self.bash(r, guarded)
         self.ran(r, guarded)
