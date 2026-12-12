@@ -1,0 +1,41 @@
+# The span of each function, method and closure (lib/broom/touched.py): a tool that reports a function's parameters,
+# nesting or complexity gives the line it starts on, or one inside it, and the innermost span around that line is the
+# function a change touches. Python's come from `ast`. These name no smell.
+id: span-function-go
+language: Go
+message: a function
+rule:
+  any: [kind: function_declaration, kind: method_declaration, kind: func_literal]
+---
+id: span-function-rust
+language: Rust
+message: a function
+rule:
+  any: [kind: function_item, kind: closure_expression]
+---
+id: span-function-swift
+language: Swift
+message: a function
+rule:
+  any: [kind: function_declaration, kind: init_declaration, kind: deinit_declaration, kind: lambda_literal]
+---
+id: span-function-ts
+language: TypeScript
+message: a function
+rule:
+  any: [kind: function_declaration, kind: generator_function_declaration, kind: method_definition,
+        kind: function_expression, kind: arrow_function]
+---
+id: span-function-tsx
+language: Tsx
+message: a function
+rule:
+  any: [kind: function_declaration, kind: generator_function_declaration, kind: method_definition,
+        kind: function_expression, kind: arrow_function]
+---
+id: span-function-js
+language: JavaScript
+message: a function
+rule:
+  any: [kind: function_declaration, kind: generator_function_declaration, kind: method_definition,
+        kind: function_expression, kind: arrow_function]

@@ -22,7 +22,7 @@ Findings match across the two versions by file, metric and the function's name, 
 
 What the measurers found in a file is kept by its content, the limits, the tools and broom's version, with no expiry, the newest 20,000 entries, so the base of a change and a file still blocked aren't measured twice. A tool that moved or went missing gets its files measured again. Only a measurement that finished whole is kept.
 
-- Smells are measured by broom's limits in a scratch copy, not by the project's lint config
+- *Smells are measured by broom's limits in a scratch copy, not by the project's lint config*
 
 ---
 
@@ -45,7 +45,7 @@ Past a point Python's tokenizer can't read, every line that isn't blank counts. 
 
 A row keeps the lines its function or type takes beside its length. clippy and SwiftLint give a length and no span, so a Rust function's span comes from ast-grep's tree and a Swift function's from the compiler's.
 
-- A length counts code lines, not the lines of a file
+- *A length counts code lines, not the lines of a file*
 
 ---
 
@@ -65,14 +65,14 @@ Where a smell is found by a guess and not a parse, it is a nit even when the sam
 <a id="spec-smells-touched"></a>
 ## Touched
 
-A sized smell that was already past its soft limit at the base, and that the change didn't make worse, is a hint when a changed code line lies in its unit. A comment line or a blank line that the change added or edited touches nothing. A function or a type runs from the row's line through the lines it takes. Where its tool gives no span, it runs through its length, which is shorter. A file counts when it gained code lines besides imports. In Python `ast` gives each function's range, so parameters, nesting, complexity and a nested ternary are told too. The other languages' tools give no range for those four, so there they stay untold. A Go type's methods lie apart in its file, so its first line and its size give no range, and it stays untold as well. No tool runs for this: it reuses the rows of both versions.
+A sized smell that was already past its soft limit at the base, and that the change didn't make worse, is a hint when a changed code line lies in its unit. A comment line or a blank line that the change added or edited touches nothing. A function or a type runs from the row's line through the lines it takes. Where its tool gives no span, it runs through its length, which is shorter. A file counts when it gained code lines besides imports. Parameters, nesting, complexity and a nested ternary lie in the innermost function around the line their tool gives: `ast` gives each function's range in Python, and ast-grep's tree gives it in Go, Rust, Swift and TS/JS (`function-spans.yml`). A Go type takes its declaration and each of its methods in the file, which lie apart (`go-type-lines.yml`). A file whose tree can't be read tells none of these touches. Besides that one ast-grep run, it reuses the rows of both versions.
 
 A sized smell that was past the hard limit at the base and grew carries the size it had. That mark travels with the blocked result, and accepting leaves such a finding out.
 
-- A smell counts when the change pushed it past a limit, not whenever it grew
-- A renamed file is measured against its old path, and import-only growth doesn't count
-- An occurrence smell counts when the change raises the count in a file
-- A change is told the old smells in the code it touches
+- *A smell counts when the change pushed it past a limit, not whenever it grew*
+- *A renamed file is measured against its old path, and import-only growth doesn't count*
+- *An occurrence smell counts when the change raises the count in a file*
+- *A change is told the old smells in the code it touches*
 
 ---
 
@@ -93,7 +93,7 @@ A deprecated call needs types in Go, TS/JS, Rust and Swift, so it is found here 
 
 The session scan gives these tools 20 seconds between them. The quick ones go first and clippy last, and a tool the time runs out before is skipped with a note. Tools whose metrics are all turned off in `smells_off` are skipped, and `tsgolint` (`--type-aware`) is skipped when `deprecated_api` is off. `broom smells` from the command line keeps all timeouts unbounded.
 
-- Tools that need types or a module graph run in the project's checkout
+- *Tools that need types or a module graph run in the project's checkout*
 
 ---
 
@@ -108,8 +108,8 @@ A folder cycle is an import that leads into a folder whose files lead back to th
 
 So broom picks the dependency-cruiser to run. Its own copy comes first: one installed under broom's data directory with a TypeScript 6 beside it, which reads a project whatever TypeScript the project uses. Without that copy it takes the project's or the PATH's, unless the repo holds TypeScript files and the TypeScript beside that one is 7 or later, or missing. Which TypeScript sits beside a copy is read from the `package.json` files Node would search, with no process started. A changed file that dependency-cruiser still didn't read is said so in a note.
 
-- broom keeps its own dependency-cruiser
-- broom adds no layering rules without a project's own
+- *broom keeps its own dependency-cruiser*
+- *broom adds no layering rules without a project's own*
 
 ---
 
@@ -136,9 +136,9 @@ A Go type's length is its declaration plus every method on it in the same file, 
 
 A Go package variable that a function assigns is read from every file in the folder of a changed Go file, grouped by the name in each file's package clause. The package's variables come from all of them, and the assignments from the changed files, one row per function and variable at its first assignment. What `init` assigns, another package's variable that `main` assigns and a name the function declares itself are left out. A Go print in a `package main` file that is no test is the program's output, so only the print builtins count there.
 
-- Smells are read from a syntax tree: the language's own parser, else ast-grep
-- A Go rule flags what its message says
-- TS/JS's six own smell rules run on ast-grep instead of an oxlint JS plugin
+- *Smells are read from a syntax tree: the language's own parser, else ast-grep*
+- *A Go rule flags what its message says*
+- *TS/JS's six own smell rules run on ast-grep instead of an oxlint JS plugin*
 
 ---
 
@@ -149,10 +149,10 @@ jscpd 5 scans every code file in the repo, and a clone's size is the code lines 
 
 Dead code comes from the same tool in TS/JS and Python, with tests and entry points left out, from golangci-lint's `unused` in Go, from rustc in Rust and from Swift's tree, where a `private` or `fileprivate` declaration no other token of its file names is dead. A finding counts on a line the change added, or in a new file. Generated code still counts as using code. jscpd follows imports alone, so a file that a Go program's `//go:embed` or a Rust program's `include_str!` or `include_bytes!` names outside tests is handed to it as an entry point. broom reads these from the tree and resolves each pattern as the go command does, so what such a file imports is used too.
 
-- Duplicate code is found across the whole repo with jscpd, and test-to-test clones don't count
-- Code marked legacy may be repeated by new code
-- Dead code counts only on lines the change added
-- An import declaration is no line of a repeated block
+- *Duplicate code is found across the whole repo with jscpd, and test-to-test clones don't count*
+- *Code marked legacy may be repeated by new code*
+- *Dead code counts only on lines the change added*
+- *An import declaration is no line of a repeated block*
 
 ---
 
@@ -167,15 +167,15 @@ A test file is told by its path: a name a test runner collects, such as `test_a.
 
 A test that asserts nothing is a row of `broad_test_asserts` keyed by the test's name, so its finding reads apart from a broad assertion. TS/JS's comes from oxlint's `jest/expect-expect` and `vitest/expect-expect`, Go's and Rust's from ast-grep, Python's from `ast` and Swift's from SourceKit. It is a hint where the reader is sure, in TS/JS and Go, and a nit in the other three.
 
-- A test that asserts nothing is a broad test assertion
+- *A test that asserts nothing is a broad test assertion*
 
 A row in a test file then keeps its level only for `skipped_test`, `broad_test_asserts`, `swallowed_error` and `suppression`. Every other row there becomes a nit, a touched one and one past the hard limit among them. The level is set once, as the row is made (`Smell.__post_init__`), so the commit check, the turn's end, the scans and the hotspots all read the same level.
 
-- A test is judged by what it proves, not by how it reads
-- An occurrence smell counts when the change raises the count in a file
-- Tests take smell limits of their own
-- A test file may be twice as long as a code file
-- A Go test-helper package is test code
+- *A test is judged by what it proves, not by how it reads*
+- *An occurrence smell counts when the change raises the count in a file*
+- *Tests take smell limits of their own*
+- *A test file may be twice as long as a code file*
+- *A Go test-helper package is test code*
 
 ---
 
@@ -184,4 +184,6 @@ A row in a test file then keeps its level only for `skipped_test`, `broad_test_a
 
 Paths are judged by directory name before any file is read. Dependencies, environments, build output, generated code, fixtures, minified files and `.d.ts` are skipped. `build`, `out`, `release` and `target` are skipped only where git doesn't track the files. Tracked directories skipped by name are listed in a note.
 
-- Directories named like build output are skipped only where git doesn't track them
+- *Directories named like build output are skipped only where git doesn't track them*
+
+<!-- pmo-doc: 0.1.11 -->

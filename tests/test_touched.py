@@ -8,7 +8,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from support import HAS_PY, HAS_SWIFTLINT, BroomCase, no_depcruise, py_function
+from support import HAS_GO, HAS_PY, HAS_SWIFTLINT, BroomCase, no_depcruise, py_function
 
 from broom.findings import Issue
 from broom.gate import issue_key, line_text
@@ -118,7 +118,7 @@ class TouchedHintTest(TouchedCase):
                     self.assertTrue(found[0].startswith(start) and found[0].endswith(f": {TOUCHED})"), found)
 
     @unittest.skipUnless(shutil.which("oxlint"), "oxlint missing")
-    def test_in_ts_only_lengths_tell_a_touch_and_the_rest_stays_as_it_was(self) -> None:
+    def test_in_ts_a_touched_function_is_told_its_parameters_as_well_as_its_length(self) -> None:
         many = "export function many(a: number, b: number, c: number, d: number, e: number, f: number) {\n  return a;\n}\n"
         text = many + "\n" + ts_function("longer", 60)
         r = self.repo({"a.ts": text})
@@ -126,8 +126,24 @@ class TouchedHintTest(TouchedCase):
         with no_depcruise():
             found, notes = find_smells(r, [r / "a.ts"], "HEAD")
         self.assertEqual(notes, [])
-        self.assertEqual([s.text() for s in found if s.touched],
-                         [f"longer is 60 code lines long (over 50; was 60: {TOUCHED})"], "no parameter hint, though touched")
+        self.assertEqual(sorted(s.text() for s in found if s.touched),
+                         [f"longer is 60 code lines long (over 50; was 60: {TOUCHED})",
+                          f"many takes 6 parameters (over 5; was 6: {TOUCHED})"], "the syntax tree gives many's span")
+        (r / "a.ts").write_text(text.replace("x += 3;", "x += 33;"))
+        with no_depcruise():
+            found, _ = find_smells(r, [r / "a.ts"], "HEAD")
+        self.assertEqual([s.key for s in found if s.touched], ["longer"], "many, left alone, stays as it was")
+
+    @unittest.skipUnless(HAS_GO, "go or golangci-lint missing")
+    def test_in_go_a_touched_function_is_told_its_parameters_and_one_beside_it_is_not(self) -> None:
+        text = ("package a\n\n// Many adds.\nfunc Many(a, b, c, d, e, f int) int {\n\tx := a\n\treturn x + b + c + d + e + f\n}\n\n"
+                "// Calm is one.\nfunc Calm() int {\n\treturn 1\n}\n")
+        r = self.repo({"go.mod": "module example.com/a\n\ngo 1.22\n", "a.go": text})
+        for edit, told in (("x := a", ["Many"]), ("return 1", [])):
+            with self.subTest(edit):
+                (r / "a.go").write_text(text.replace(edit, edit.replace("a", "a + 0").replace("1", "2")))
+                found, _ = find_smells(r, [r / "a.go"], "HEAD")
+                self.assertEqual([s.key for s in found if s.touched and s.metric == "params"], told)
 
     @unittest.skipUnless(HAS_SWIFTLINT and shutil.which("swiftc"), "swiftlint or swiftc missing")
     def test_in_swift_a_change_near_the_end_of_a_function_with_comments_in_it_touches_it(self) -> None:

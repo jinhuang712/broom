@@ -79,11 +79,16 @@ class TypeLinesTest(GoTextCase):
                     "func (g Grouped) Raw() string {", "\treturn `", "}", "`", "}")
         self.assertEqual(self.sizes(body), {"Grouped": [5, 3 + 5]})
 
-    def test_an_old_long_type_is_not_reported_as_touched(self) -> None:
-        r = self.repo({"a.go": BIGGER, ".broom.json": json.dumps({"smells_off": ["dead_code"]})})
-        (r / "a.go").write_text(BIGGER.replace("x++", "x--", 1))
+    def test_an_old_long_type_is_touched_through_a_method_and_not_beside_it(self) -> None:
+        free = text("func free() int {", "\treturn 1", "}")
+        r = self.repo({"a.go": BIGGER + free, ".broom.json": json.dumps({"smells_off": ["dead_code"]})})
+        (r / "a.go").write_text((BIGGER + free).replace("x++", "x--", 1))
         found, _ = find_smells(r, [r / "a.go"], "HEAD")
-        self.assertEqual([s for s in found if s.metric == "type_lines"], [])
+        self.assertEqual([(s.key, s.touched) for s in found if s.metric == "type_lines"], [("Big", True)],
+                         "its method A lies apart from its declaration, and is part of it")
+        (r / "a.go").write_text(BIGGER + free.replace("return 1", "return 2"))
+        found, _ = find_smells(r, [r / "a.go"], "HEAD")
+        self.assertEqual([s.key for s in found if s.metric == "type_lines"], [], "free is no method of Big")
 
 
 class RecoverTest(GoTextCase):
