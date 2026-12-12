@@ -1,11 +1,11 @@
 """A TOML file as nested dicts: `tomllib` where Python has it (3.11 on), else a small reader of the same shape.
 
 The small reader covers what a Cargo.toml's dependency tables need and reads everything else past without keeping it:
-tables (`[a.b]`, `[target.'cfg(unix)'.dev-dependencies]`, dotted and quoted keys), `key = value` pairs with dotted
-keys, strings (basic, literal, and the triple-quoted kinds), inline tables and arrays, which may span lines. A number,
-a date or a bool is kept only as a bool (`true`, `false`) or None. A string turns `\\"`, `\\\\`, `\\n` and `\\t` into the
-character they stand for and keeps any other escape as written, which a crate name or a path never holds. An
-array of tables (`[[bin]]`) is read past and left out. A file it can't read gives `{}`, as `tomllib` raising does.
+tables (`[a.b]`, `[target.'cfg(unix)'.dev-dependencies]`, dotted and quoted keys), `key = value` pairs with dotted keys,
+strings (basic, literal, and the triple-quoted kinds), inline tables and arrays, which may span lines. A number, a date
+or a bool is kept only as a bool (`true`, `false`) or None. A string turns `\\"`, `\\\\`, `\\n` and `\\t` into the
+character they stand for and keeps any other escape as written, which a crate name or a path never holds. An array of
+tables (`[[bin]]`) is read past and left out. A file it can't read gives `{}`, as `tomllib` raising does.
 """
 
 from __future__ import annotations
