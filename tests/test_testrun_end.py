@@ -258,19 +258,30 @@ class UnprovenRunTest(TestRunCase):
                                     "tool_name": "Bash", "tool_input": {"command": command, "run_in_background": True},
                                     "tool_use_id": uuid.uuid4().hex})
 
-    def went_on(self, r: Path, command: str, task: str, *, started_there: bool = True) -> dict:
-        """The PostToolUse hook for a Bash command that went on in the background as `task`: started there, or moved
-        there once it ran past its timeout."""
+    def went_on(self, r: Path, command: str, task: str, *, started_there: bool = True) -> Path:
+        """The PostToolUse hook for a Bash command that went on in the background as `task`, started there or moved
+        there once it ran past its timeout; the output file it names, which holds no exit yet."""
+        output = r.parent / f"{task}.output"
+        output.write_text("collecting ...\n")
         tool_input = {"command": command, **({"run_in_background": True} if started_there else {})}
-        return self.hook("test-ran", {"session_id": "s1", "cwd": str(r), "hook_event_name": "PostToolUse",
-                                      "tool_name": "Bash", "tool_input": tool_input,
-                                      "tool_response": {"stdout": "", "backgroundTaskId": task},
-                                      "tool_use_id": uuid.uuid4().hex})
+        self.hook("test-ran", {"session_id": "s1", "cwd": str(r), "hook_event_name": "PostToolUse",
+                               "tool_name": "Bash", "tool_input": tool_input,
+                               "tool_response": {"stdout": "", "stderr": "", "interrupted": False,
+                                                 "backgroundTaskId": task, "backgroundOutputPath": str(output)},
+                               "tool_use_id": uuid.uuid4().hex})
+        return output
 
-    def stop_with(self, r: Path, task: str, status: str) -> dict:
+    def stop_while(self, r: Path, task: str) -> dict:
+        """The Stop hook while the background `task` runs: Claude Code lists running tasks alone (2.1.346)."""
         return self.hook("stop", {"session_id": "s1", "cwd": str(r), "permission_mode": "default",
-                                  "background_tasks": [{"id": task, "type": "local_bash", "status": status,
+                                  "background_tasks": [{"id": task, "type": "shell", "status": "running",
                                                         "description": "the tests"}]})
+
+    def stop_after(self, r: Path, output: Path, code: int) -> dict:
+        """The Stop hook once the background task whose output file is `output` exited with `code`."""
+        output.write_text(f"collecting ...\n1 passed\n\n[exited with code {code}]\n")
+        return self.hook("stop", {"session_id": "s1", "cwd": str(r), "permission_mode": "default",
+                                  "background_tasks": []})
 
     def test_a_run_piped_into_another_command_proves_nothing_until_pipefail_is_on(self) -> None:
         r = self.code_repo()
@@ -286,28 +297,33 @@ class UnprovenRunTest(TestRunCase):
         self.ran(r, guarded)
         self.assertEqual(self.stop(r), {}, "with pipefail on, the pipe's exit is the tests' when they fail")
 
-    def test_a_run_in_the_background_counts_by_how_its_task_ended(self) -> None:
+    def test_a_run_in_the_background_counts_by_the_exit_its_output_ends_with(self) -> None:
         r = self.code_repo()
         self.change(r)
         self.bash_bg(r, "pytest -q")
-        self.went_on(r, "pytest -q", "b1")
-        self.assertEqual(self.stop_with(r, "b1", "running"), {}, "the turn's end waits for it once")
-        reason = self.stop_with(r, "b1", "running")["reason"]
-        self.assertIn("`pytest -q` proves nothing: it runs in the background, and the turn's end saw no task of it "
-                      "finish", reason)
-        self.assertIn("the last test run failed: its background task failed",
-                      self.stop_with(r, "b1", "failed")["reason"])
-        self.assertEqual(self.stop_with(r, "b1", "completed"), {}, "it exited 0")
+        output = self.went_on(r, "pytest -q", "b1")
+        self.assertEqual(self.stop_while(r, "b1"), {}, "the turn's end waits for it once")
+        self.assertIn("`pytest -q` proves nothing: it runs in the background, and its output shows no exit yet",
+                      self.stop_while(r, "b1")["reason"])
+        self.assertIn("the last test run failed: Exit code 3 in the background, `pytest -q`",
+                      self.stop_after(r, output, 3)["reason"])
+        self.assertEqual(self.stop_after(r, output, 0), {}, "it exited 0")
 
-    def test_a_run_moved_to_the_background_past_its_timeout_counts_once_its_task_completed(self) -> None:
+    def test_a_run_moved_to_the_background_past_its_timeout_counts_once_it_exited_0(self) -> None:
         r = self.code_repo()
         self.change(r)
         self.bash(r, "pytest")
-        self.went_on(r, "pytest", "b2", started_there=False)
-        self.assertEqual(self.stop_with(r, "b2", "running"), {}, "the turn's end waits for it once")
-        self.assertIn(NOT_RUN_LINE, self.stop_with(r, "b2", "running")["reason"], "its exit 0 only said it went on")
-        self.assertEqual(self.stop_with(r, "b2", "completed"), {})
+        output = self.went_on(r, "pytest", "b2", started_there=False)
+        self.assertEqual(self.stop_while(r, "b2"), {}, "the turn's end waits for it once")
+        self.assertIn(NOT_RUN_LINE, self.stop_while(r, "b2")["reason"], "its exit 0 only said it went on")
+        self.assertEqual(self.stop_after(r, output, 0), {})
 
+    def test_a_run_whose_output_file_is_gone_proves_nothing(self) -> None:
+        r = self.code_repo()
+        self.change(r)
+        self.bash_bg(r, "pytest")
+        self.went_on(r, "pytest", "b3").unlink()
+        self.assertIn("`pytest` proves nothing", self.stop(r)["reason"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,8 +30,6 @@ SNAPSHOT = "snapshot.json"  # {repo: {"head": sha, "files": {path: [mtime_ns, si
 WAITED = "waited.json"  # {"ids": [the background tasks a turn's end has waited for, still running when last seen]}
 PAUSED = "paused"  # there while the last turn's end paused for background work
 FINISHED = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "done", "error", "timeout"}
-TASKS = "tasks.json"  # in a session's directory: the status the Stop hook saw of each background task, by id
-MAX_TASKS = 200  # background task statuses a session keeps, the newest
 
 
 def turn_dir(data: dict) -> Path:
@@ -134,18 +132,6 @@ def note_config(path: Path, sd: Path) -> None:
 def task_id(task: dict) -> str:
     """What tells a background task apart from the others: its id, or its description when it has none."""
     return str(task.get("id") or task.get("description") or "")
-
-
-def note_tasks(d: Path, data: dict) -> None:
-    """Keep the status the Stop hook sees of each background task in the session in `d`, newest last, so a test run
-    that went on in the background is judged by how its task ended."""
-    seen = {str(t["id"]): str(t.get("status", "")).lower() for t in data.get("background_tasks") or []
-            if isinstance(t, dict) and t.get("id")}
-    if not seen:
-        return
-    kept = {k: v for k, v in load_json(d / TASKS, {}).items() if k not in seen}
-    kept.update(seen)
-    save_json(d / TASKS, dict(list(kept.items())[-MAX_TASKS:]))
 
 
 def waiting(d: Path) -> bool:

@@ -21,7 +21,7 @@ from .config import REPO_FILE, excluded, setting
 from .gitutil import git_changed_files, git_root, ignored
 from .state import prune_sessions, read_lines
 from .toolchain import lang_of
-from .turns import changed_since_snapshot, note_config, note_tasks, paused, snapshot, tree, turn_dir, waiting
+from .turns import changed_since_snapshot, note_config, paused, snapshot, tree, turn_dir, waiting
 
 
 def end_turn(d: Path, root: Optional[Path], now: Optional[dict] = None) -> None:
@@ -69,8 +69,6 @@ def hook_stop(data: dict) -> None:
     if setting("check_on", cwd) != "stop" or data.get("permission_mode") == "plan":
         return
     d = turn_dir(data)
-    if not data.get("agent_id"):
-        note_tasks(d, data)  # how background test runs ended, before a pause can end the hook
     if paused(data, d):
         return  # the background work wakes a later turn, whose end checks this one's changes too
     prune_sessions()
