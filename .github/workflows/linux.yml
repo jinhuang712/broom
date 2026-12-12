@@ -1,0 +1,23 @@
+# The suite on Linux, which INSTALL lists as untested until this passes. It runs on a push to main, which happens at a
+# release, and by hand; the macOS runs are the author's own. The runner's own python3 is what a Linux user has, and
+# only the Python-side tools are installed: a test whose tool is missing skips.
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: pipx install ruff && pipx install ast-grep-cli
+      - name: Suite
+        run: python3 --version && python3 tests/run.py
