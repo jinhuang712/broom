@@ -16,7 +16,7 @@ Ask before you start, in the repo's [GitHub issues](https://github.com/jinhuang7
 <a id="contributing-set-up"></a>
 ## Set up
 
-Clone the repo. broom needs `python3` at 3.9 or later and git. The tests skip what needs a tool that isn't installed.
+Clone the repo. broom needs `python3` at 3.9 or later and git. The tests skip what needs a tool that isn't installed, but for jscpd 5 (`npm i -g jscpd`): without it every hook adds a note that it is missing, and the hook tests that expect a quiet hook fail.
 
 ---
 
@@ -34,7 +34,7 @@ Work in a worktree of this repo, commit in small steps and land by fast-forward 
 
 - `python3 tests/run.py` runs the test suite, each file in a process of its own.
   - It takes about two and a half minutes and writes nothing into your own broom data.
-  - A push to main runs it on Linux too, through `.github/workflows/linux.yml`, with only ruff and ast-grep installed: a test whose tool is missing skips there.
+  - A push to main runs it on Linux too, through `.github/workflows/linux.yml`, with only ruff, ast-grep and jscpd installed: a test whose tool is missing skips there.
   - `python3 -m unittest discover -s tests` runs the same tests one after another.
 - `bin/broom smells` must count 0 code smells, and `bin/broom sweep --all --check` must end clean.
 - `claude plugin validate .` and `agy plugin validate .` check the plugin manifests and parts.

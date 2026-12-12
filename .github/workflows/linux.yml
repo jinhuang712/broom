@@ -1,6 +1,7 @@
 # The suite on Linux, which INSTALL lists as untested until this passes. It runs on a push to main, which happens at a
-# release, and by hand; the macOS runs are the author's own. The runner's own python3 is what a Linux user has, and
-# only the Python-side tools are installed: a test whose tool is missing skips.
+# release, and by hand; the macOS runs are the author's own. The runner's own python3 is what a Linux user has. The
+# hook tests need jscpd 5, since without it every hook adds a note that it is missing; besides it only the Python-side
+# tools are installed, and a test whose tool is missing skips.
 name: Linux
 
 on:
@@ -18,6 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: pipx install ruff && pipx install ast-grep-cli
+        run: pipx install ruff && pipx install ast-grep-cli && npm install --global jscpd@5
       - name: Suite
         run: python3 --version && python3 tests/run.py
