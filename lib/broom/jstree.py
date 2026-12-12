@@ -142,18 +142,51 @@ def _is_directive(raw: str) -> bool:
     return _comment_body(raw).lower().startswith(DIRECTIVE_PREFIXES)
 
 
-def _record_missing_docs(r: Reader, rel: str, data: bytes, items: List[Match]) -> None:
-    """Record top-level exported functions and classes without a preceding non-directive comment."""
+def _first_of_each(units: List[Match]) -> List[Match]:
+    """`units` in the file's order, less each one named as the one right before it: an overload's signatures and its
+    body, or a getter and its setter, share the first one's comment."""
+    out: List[Match] = []
+    last = None
+    for m in sorted(units, key=lambda m: (m.line, m.start)):
+        name = m.caught.get("NAME")
+        if name is None or name != last:
+            out.append(m)
+        last = name
+    return out
+
+
+def _public_units(items: List[Match]) -> List[Match]:
+    """What a module offers and so needs a doc comment: each function, class and type it exports, each public method
+    of a class it exports, and each declaration an export clause or `export default` names. An exported overloaded
+    function is left alone; an unexported one's first signature carries the comment."""
+    named = {m.caught["NAME"] for m in items if m.rule.endswith("-smell-named") and "NAME" in m.caught}
     overloaded = {m.caught["NAME"] for m in items if m.rule.endswith("-smell-overload") and "NAME" in m.caught}
+    exports = [m for m in items if m.rule.endswith("-smell-export") and m.caught.get("NAME") not in overloaded]
+    decls = [m for m in _first_of_each([m for m in items if m.rule.endswith("-smell-decl")])
+             if m.caught.get("NAME") in named]
+    members = [m for m in _first_of_each([m for m in items if m.rule.endswith(("-smell-member", "-smell-member-of"))])
+               if m.rule.endswith("-smell-member") or m.caught.get("CLASS") in named]
+    return sorted(exports + decls + members, key=lambda m: (m.line, m.start))
+
+
+def _head(unit: Match, decorators: Dict[int, int]) -> int:
+    """The first line of `unit` with the decorators right above it, which the tree holds apart from a method;
+    `decorators` gives each decorator's first line by its last."""
+    line = unit.line
+    while line - 1 in decorators and decorators[line - 1] < line:
+        line = decorators[line - 1]
+    return line
+
+
+def _record_missing_docs(r: Reader, rel: str, data: bytes, items: List[Match]) -> None:
+    """Record each unit a module offers (`_public_units`) without a non-directive comment right above it, or above
+    its decorators."""
     comments = [c for c in items if c.rule.endswith("-smell-comment") and not _is_directive(_slice(data, c))]
-    for exp in items:
-        if not exp.rule.endswith("-smell-export"):
-            continue
-        if exp.caught.get("NAME") in overloaded:
-            continue
-        if any(c.end == exp.line - 1 or (c.end == exp.line and c.stop <= exp.start) for c in comments):
-            continue
-        r.add(rel, exp.line, "missing_docs", 1)
+    decorators = {d.end: d.line for d in items if d.rule.endswith("-smell-decorator")}
+    for unit in _public_units(items):
+        head = _head(unit, decorators)
+        if not any(c.end == head - 1 or (c.end == unit.line and c.stop <= unit.start) for c in comments):
+            r.add(rel, unit.line, "missing_docs", 1)
 
 
 # ---------------------------------------------------------------- broad catches

@@ -185,6 +185,72 @@ rule:
               - kind: function_expression
               - kind: generator_function
 ---
+id: js-smell-member
+language: JavaScript
+rule:
+  any: [kind: method_definition]
+  has: { field: name, pattern: $NAME }
+  not:
+    any:
+      - has: { field: name, kind: private_property_identifier }
+      - has: { field: name, regex: '^constructor$' }
+  inside:
+    kind: class_body
+    inside:
+      any: [kind: class_declaration, kind: class]
+      inside: { kind: export_statement, inside: { kind: program } }
+---
+id: js-smell-member-of
+language: JavaScript
+rule:
+  any: [kind: method_definition]
+  has: { field: name, pattern: $NAME }
+  not:
+    any:
+      - has: { field: name, kind: private_property_identifier }
+      - has: { field: name, regex: '^constructor$' }
+  inside:
+    kind: class_body
+    inside:
+      kind: class_declaration
+      inside: { kind: program }
+      has: { field: name, pattern: $CLASS }
+---
+id: js-smell-named
+language: JavaScript
+rule:
+  any:
+    - kind: export_specifier
+      has: { field: name, pattern: $NAME }
+      inside:
+        kind: export_clause
+        inside: { kind: export_statement, not: { has: { field: source, regex: . } } }
+    - kind: identifier
+      pattern: $NAME
+      inside: { kind: export_statement, field: value }
+---
+id: js-smell-decl
+language: JavaScript
+rule:
+  inside: { kind: program }
+  any:
+    - any: [kind: function_declaration, kind: generator_function_declaration, kind: class_declaration]
+      has: { field: name, pattern: $NAME }
+    - any: [kind: lexical_declaration, kind: variable_declaration]
+      has:
+        kind: variable_declarator
+        has: { field: name, pattern: $NAME }
+        all:
+          - has:
+              field: value
+              any: [kind: arrow_function, kind: function_expression, kind: generator_function]
+---
+id: js-smell-decorator
+language: JavaScript
+rule:
+  kind: decorator
+  inside: { kind: class_body }
+---
 id: js-smell-comment
 language: JavaScript
 rule:

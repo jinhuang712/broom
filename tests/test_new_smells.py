@@ -126,8 +126,8 @@ class OtherLanguagesTest(NewSmellCase):
             "", "function local(): number {", "  return 5;", "}",
             "", "export function over(a: string): void;", "export function over(a: number): void;",
             "export function over(a: unknown): void {", "  void a;", "}",  # overloads: left alone
-            "", "export const value = 6;", "export interface Shape {", "  a: number;", "}")
-        self.assertEqual(self.changed("src/a.ts", before, after), [("missing_docs", [6, 13, 16])])
+            "", "export const value = 6;", "export interface Shape {", "  a: number;", "}")  # 29: a type too
+        self.assertEqual(self.changed("src/a.ts", before, after), [("missing_docs", [6, 13, 16, 29])])
         self.assertEqual(self.changed("src/a.test.ts", before, after), [], "a test owes no doc comment")
 
     @unittest.skipUnless(HAS_SWIFTLINT, "swiftlint missing")

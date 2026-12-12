@@ -114,7 +114,85 @@ class JsTreeTest(BroomCase):
         rows, notes = self.measure_tree({"a.ts": src})
         self.assertEqual(notes, [])
         lines = [line for _, line, m, _, _, _ in rows if m == "missing_docs"]
-        self.assertEqual(lines, [1, 3, 8, 9])
+        self.assertEqual(lines, [1, 3, 8, 9, 13], "an exported type alias needs a comment too")
+
+    def missing_docs(self, name: str, src: str) -> List[int]:
+        """The lines `missing_docs` is found on in `src`, measured as the file `name`."""
+        rows, notes = self.measure_tree({name: src})
+        self.assertEqual(notes, [])
+        return [line for _, line, m, _, _, _ in rows if m == "missing_docs"]
+
+    @unittest.skipUnless(shutil.which("ast-grep"), "ast-grep missing")
+    def test_missing_docs_takes_exported_types_and_what_an_export_clause_names(self) -> None:
+        src = (
+            "function local() {}\n"                                   # 1: named by the export clause
+            "const arrow = () => 1;\n"                                # 2
+            "const NUMBER = 1;\n"
+            "function unexported() {}\n"
+            "class Later {\n"                                         # 5
+            "  go(): void {}\n"                                       # 6: a method of a class exported by name
+            "}\n"
+            "class Hidden {\n"
+            "  quiet(): void {}\n"
+            "}\n"
+            "interface Shape { x: number }\n"                         # 11
+            "export { local, arrow as renamed, Shape, Later, NUMBER };\n"
+            'export { other } from "./other";\n'
+            "export enum Color { Red }\n"                             # 14
+            "// A point.\n"
+            "export interface Point { x: number }\n"
+            "export type Alias = string;\n"                           # 17
+            "function dflt() {}\n"                                    # 18
+            "export default dflt;\n"
+        )
+        self.assertEqual(self.missing_docs("a.ts", src), [1, 2, 5, 6, 11, 14, 17, 18])
+
+    @unittest.skipUnless(shutil.which("ast-grep"), "ast-grep missing")
+    def test_missing_docs_takes_public_methods_and_a_comment_above_their_decorators(self) -> None:
+        src = (
+            "/** A shape. */\n"
+            "export class K {\n"
+            "  constructor() {}\n"
+            "  run(): void {}\n"                                      # 4: public, no comment
+            "  private hidden(): void {}\n"
+            "  protected guarded(): void {}\n"
+            "  #secret(): void {}\n"
+            "  /** Its size. */\n"
+            "  get size(): number { return 1; }\n"
+            "  set size(v: number) {}\n"                              # the getter's comment covers it
+            "  over(x: string): void;\n"                              # 11: the first overload carries it
+            "  over(x: number): void {}\n"
+            "}\n"
+            "export abstract class Base {\n"                          # 14
+            "  abstract plan(): void;\n"                              # 15
+            "}\n"
+            "/** Fires. */\n"
+            "export class C {\n"
+            "  /** Fires too. */\n"
+            "  @Input()\n"
+            "  @Output({\n"
+            "    alias: 'x',\n"
+            "  })\n"
+            "  fire(): void {}\n"                                     # a comment above its decorators counts
+            "  @Input() bare(): void {}\n"                            # 25
+            "}\n"
+        )
+        self.assertEqual(self.missing_docs("a.ts", src), [4, 11, 14, 15, 25])
+
+    @unittest.skipUnless(shutil.which("ast-grep"), "ast-grep missing")
+    def test_in_js_missing_docs_takes_public_methods_and_what_an_export_clause_names(self) -> None:
+        src = (
+            "// A runner.\n"
+            "export class R {\n"
+            "  start() {}\n"                                          # 3
+            "  #stop() {}\n"
+            "}\n"
+            "function helper() {}\n"                                  # 6
+            "export { helper };\n"
+        )
+        for name in ("a.js", "a.tsx"):
+            with self.subTest(name):
+                self.assertEqual(self.missing_docs(name, src), [3, 6])
 
     @unittest.skipUnless(shutil.which("ast-grep"), "ast-grep missing")
     def test_broad_catch_handles_try_catch_promise_and_exclusions(self) -> None:

@@ -36,7 +36,7 @@ LABELS = {
     "bool_params": "boolean flag parameter(s)",
     "broad_test_asserts": "too broad test assertion(s)",
     "broad_catch": "handler(s) that catch every error",
-    "missing_docs": "public module(s), class(es) or function(s) with no doc comment",
+    "missing_docs": "public declaration(s) with no doc comment",
     "import_cycle": "import(s) that close a cycle between modules",
     "folder_cycle": "import(s) that close a cycle between folders",
     "skipped_test": "skipped or disabled test(s)",

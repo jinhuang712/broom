@@ -182,6 +182,8 @@ rule:
     - has: { kind: arrow_function }
     - has: { kind: class_declaration }
     - has: { kind: abstract_class_declaration }
+    - has:
+        any: [kind: type_alias_declaration, kind: interface_declaration, kind: enum_declaration]
     - has: { kind: class }
     - has:
         any:
@@ -204,6 +206,76 @@ rule:
   has:
     kind: function_signature
     has: { field: name, pattern: $NAME }
+---
+id: ts-smell-member
+language: TypeScript
+rule:
+  any: [kind: method_definition, kind: method_signature, kind: abstract_method_signature]
+  has: { field: name, pattern: $NAME }
+  not:
+    any:
+      - has: { kind: accessibility_modifier, regex: '^(private|protected)$' }
+      - has: { field: name, kind: private_property_identifier }
+      - has: { field: name, regex: '^constructor$' }
+  inside:
+    kind: class_body
+    inside:
+      any: [kind: class_declaration, kind: abstract_class_declaration, kind: class]
+      inside: { kind: export_statement, inside: { kind: program } }
+---
+id: ts-smell-member-of
+language: TypeScript
+rule:
+  any: [kind: method_definition, kind: method_signature, kind: abstract_method_signature]
+  has: { field: name, pattern: $NAME }
+  not:
+    any:
+      - has: { kind: accessibility_modifier, regex: '^(private|protected)$' }
+      - has: { field: name, kind: private_property_identifier }
+      - has: { field: name, regex: '^constructor$' }
+  inside:
+    kind: class_body
+    inside:
+      any: [kind: class_declaration, kind: abstract_class_declaration]
+      inside: { kind: program }
+      has: { field: name, pattern: $CLASS }
+---
+id: ts-smell-named
+language: TypeScript
+rule:
+  any:
+    - kind: export_specifier
+      has: { field: name, pattern: $NAME }
+      inside:
+        kind: export_clause
+        inside: { kind: export_statement, not: { has: { field: source, regex: . } } }
+    - kind: identifier
+      pattern: $NAME
+      inside: { kind: export_statement, field: value }
+---
+id: ts-smell-decl
+language: TypeScript
+rule:
+  inside: { kind: program }
+  any:
+    - any: [kind: function_declaration, kind: generator_function_declaration, kind: function_signature,
+            kind: class_declaration, kind: abstract_class_declaration, kind: type_alias_declaration,
+            kind: interface_declaration, kind: enum_declaration]
+      has: { field: name, pattern: $NAME }
+    - any: [kind: lexical_declaration, kind: variable_declaration]
+      has:
+        kind: variable_declarator
+        has: { field: name, pattern: $NAME }
+        all:
+          - has:
+              field: value
+              any: [kind: arrow_function, kind: function_expression, kind: generator_function]
+---
+id: ts-smell-decorator
+language: TypeScript
+rule:
+  kind: decorator
+  inside: { kind: class_body }
 ---
 id: ts-smell-comment
 language: TypeScript
@@ -546,6 +618,8 @@ rule:
     - has: { kind: arrow_function }
     - has: { kind: class_declaration }
     - has: { kind: abstract_class_declaration }
+    - has:
+        any: [kind: type_alias_declaration, kind: interface_declaration, kind: enum_declaration]
     - has: { kind: class }
     - has:
         any:
@@ -568,6 +642,76 @@ rule:
   has:
     kind: function_signature
     has: { field: name, pattern: $NAME }
+---
+id: tsx-smell-member
+language: Tsx
+rule:
+  any: [kind: method_definition, kind: method_signature, kind: abstract_method_signature]
+  has: { field: name, pattern: $NAME }
+  not:
+    any:
+      - has: { kind: accessibility_modifier, regex: '^(private|protected)$' }
+      - has: { field: name, kind: private_property_identifier }
+      - has: { field: name, regex: '^constructor$' }
+  inside:
+    kind: class_body
+    inside:
+      any: [kind: class_declaration, kind: abstract_class_declaration, kind: class]
+      inside: { kind: export_statement, inside: { kind: program } }
+---
+id: tsx-smell-member-of
+language: Tsx
+rule:
+  any: [kind: method_definition, kind: method_signature, kind: abstract_method_signature]
+  has: { field: name, pattern: $NAME }
+  not:
+    any:
+      - has: { kind: accessibility_modifier, regex: '^(private|protected)$' }
+      - has: { field: name, kind: private_property_identifier }
+      - has: { field: name, regex: '^constructor$' }
+  inside:
+    kind: class_body
+    inside:
+      any: [kind: class_declaration, kind: abstract_class_declaration]
+      inside: { kind: program }
+      has: { field: name, pattern: $CLASS }
+---
+id: tsx-smell-named
+language: Tsx
+rule:
+  any:
+    - kind: export_specifier
+      has: { field: name, pattern: $NAME }
+      inside:
+        kind: export_clause
+        inside: { kind: export_statement, not: { has: { field: source, regex: . } } }
+    - kind: identifier
+      pattern: $NAME
+      inside: { kind: export_statement, field: value }
+---
+id: tsx-smell-decl
+language: Tsx
+rule:
+  inside: { kind: program }
+  any:
+    - any: [kind: function_declaration, kind: generator_function_declaration, kind: function_signature,
+            kind: class_declaration, kind: abstract_class_declaration, kind: type_alias_declaration,
+            kind: interface_declaration, kind: enum_declaration]
+      has: { field: name, pattern: $NAME }
+    - any: [kind: lexical_declaration, kind: variable_declaration]
+      has:
+        kind: variable_declarator
+        has: { field: name, pattern: $NAME }
+        all:
+          - has:
+              field: value
+              any: [kind: arrow_function, kind: function_expression, kind: generator_function]
+---
+id: tsx-smell-decorator
+language: Tsx
+rule:
+  kind: decorator
+  inside: { kind: class_body }
 ---
 id: tsx-smell-comment
 language: Tsx
