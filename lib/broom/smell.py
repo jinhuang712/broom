@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import Callable, Iterable, List, Optional, Tuple
 
 from .clones import Clone
 from .config import DEAD_CODE, NIT, NOTED, SMELL_PRESENCE, TEST_LIES
@@ -91,6 +91,7 @@ class Smell:
         if self.metric not in TEST_LIES and TEST_FILE.search(rel):
             self.level = NIT
 
+
     def text(self) -> str:
         """The message for this smell: what it is, its limit, and how it compares with the base (new, or was N)."""
         if self.metric == DEAD_CODE:
@@ -160,3 +161,15 @@ class Scan(List[Smell]):
     def __init__(self, smells: Iterable[Smell] = (), duplicate_tests: Optional[List[Clone]] = None) -> None:
         super().__init__(smells)
         self.duplicate_tests: List[Clone] = duplicate_tests or []
+
+
+def test_level(s: Smell, is_test: Callable[[str], bool]) -> None:
+    """Settle the level of `s` as `Smell.__post_init__` does for a test file, for test code its path doesn't name: a
+    helper only tests use (decision test-code-by-use)."""
+    if s.metric not in TEST_LIES and s.level != NIT:
+        try:
+            rel = s.file.relative_to(s.repo).as_posix()
+        except ValueError:
+            return
+        if is_test(rel):
+            s.level = NIT

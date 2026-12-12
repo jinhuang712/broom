@@ -15,7 +15,7 @@ import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from .findings import Issue
 from .fixes import fix_lines
@@ -35,8 +35,9 @@ from .imports import import_lines
 from .measure import SMELL_EXTS, Limits, Raw
 from .realtree import Budget, Found, find_in_real_tree
 from .rowcache import RowCache
-from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse
-from .testrot import TEST_FILE, UNTESTED_FILE, skip_rows, test_clones, untested_smells
+from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, test_level
+from .testcode import TestCode
+from .testrot import UNTESTED_FILE, skip_rows, test_clones, untested_smells
 from .touched import old_smells, touched, touches
 from .toolchain import GO_EXTS, JS_EXTS, PY_EXTS, RS_EXTS, SWIFT_EXTS
 
@@ -52,12 +53,13 @@ class RepoLimits:
 
     def __init__(self, repo: Path) -> None:
         self.code, self.test = repo_limits(repo)
+        self.is_test = TestCode(repo)  # by its path, or because only tests use it
         # The tools report what is past the soft limit they get: the lower of the two, so neither set misses one.
         self.measured = {k: (min(self.code[k][0], self.test[k][0]), self.code[k][1]) for k in self.code}
 
     def of(self, rel: str) -> Limits:
-        """The limits that apply to file `rel`: the test limits for a test file, else the code limits."""
-        return self.test if TEST_FILE.search(rel) else self.code
+        """The limits that apply to file `rel`: the test limits for test code, else the code limits."""
+        return self.test if self.is_test(rel) else self.code
 
 
 # ---------------------------------------------------------------- comparing versions
@@ -68,10 +70,11 @@ class RepoLimits:
 TEST_NOISE = ("complexity", "magic_numbers", "missing_docs")
 
 
-def noise(r: Raw) -> bool:
-    """Findings that measure the tool, not the code: in tests, what `TEST_NOISE` names. A test framework's
-    describe/it callbacks, long by nature, are left out where they are measured (jsmeasure.drop_test_callbacks)."""
-    return r.metric in TEST_NOISE and bool(TEST_FILE.search(r.rel))
+def noise(r: Raw, is_test: Callable[[str], bool]) -> bool:
+    """Findings that measure the tool, not the code: in test code (`is_test`), what `TEST_NOISE` names. A test
+    framework's describe/it callbacks, long by nature, are left out where they are measured
+    (jsmeasure.drop_test_callbacks)."""
+    return r.metric in TEST_NOISE and is_test(r.rel)
 
 
 def compare_sizes(now: List[Raw], before: Optional[List[Raw]], lim: RepoLimits, repo: Path) -> List[Smell]:
@@ -149,16 +152,16 @@ def kind_key(r: Raw) -> Tuple[str, str, str]:
     return r.rel, r.metric, kind_of(r.metric, r.key)
 
 
-def counted(now: List[Raw], off: Tuple[str, ...]) -> List[Raw]:
-    """The rows that count: of a smell the repo hasn't turned off, and not the tool's noise."""
-    return [r for r in now if r.metric not in off and not noise(r)]
+def counted(now: List[Raw], off: Tuple[str, ...], is_test: Callable[[str], bool]) -> List[Raw]:
+    """The rows that count: of a smell the repo hasn't turned off, and not the tool's noise in test code."""
+    return [r for r in now if r.metric not in off and not noise(r, is_test)]
 
 
 def compare(now: List[Raw], before: Optional[List[Raw]], lim: RepoLimits, repo: Path,
             off: Tuple[str, ...] = ()) -> List[Smell]:
     """`before` is None to report every finding (a whole-repo sweep), else the base version's findings. `off`
     names smells the repo turned off."""
-    kept = counted(now, off)
+    kept = counted(now, off, lim.is_test)
     sizes = [r for r in kept if r.metric not in SMELL_PRESENCE]
     found = (compare_sizes(sizes, before, lim, repo)
              + compare_occurrences([r for r in kept if r.metric in SMELL_PRESENCE],
@@ -228,20 +231,23 @@ def clone_smells(keep: Maintained, clones: List[Clone], scope: set, base: Option
             continue
         pair = lim.of(mine[0])["duplicate_lines"]
         at = level(mine[4], pair)
-        if at and not (TEST_FILE.search(c.rel) and TEST_FILE.search(c.other)):
+        if at and not (lim.is_test(c.rel) and lim.is_test(c.other)):
             limit = pair[1] if at == "block" else pair[0]
             out.append(Smell(repo, repo / mine[0], mine[1], "duplicate_lines", f"{mine[2]}:{mine[3]}", mine[4],
                              None, "jscpd", at, limit))
     return out
 
 
-def unused_smells(repo: Path, unused: List[Unused], scope: set, base: Optional[str]) -> List[Smell]:
+def unused_smells(repo: Path, unused: List[Unused], scope: set, base: Optional[str],
+                  is_test: Callable[[str], bool]) -> List[Smell]:
     """Dead code in `scope` on lines the change added, a new file included (every finding when `base` is None):
     something Claude wrote and never wired in. A note only: what loads dynamically (a manifest's scripts, plugins)
-    looks unused too."""
+    looks unused too. Test code is left out: jscpd calls a helper only tests use dead, and that is what it is for."""
     changed = ChangedLines(base) if base else None
     out = []
     for u in unused:
+        if is_test(u.rel):
+            continue
         lines = changed.get(repo / u.rel) if changed else None
         if u.rel in scope and (lines is None or u.line in lines):
             out.append(Smell(repo, repo / u.rel, u.line, DEAD_CODE, u.what, 1, None, "jscpd", NIT, 0))
@@ -350,18 +356,21 @@ def find_smells(repo: Path, files: List[Path], base: Optional[str],
         found = compare(rows_now, old_rows, lim, repo, off)
         code = CodeLines(now_text, notes)
         if base:  # the old smells in what the change touches
-            found += touched(old_smells(counted(rows_now, off), old_rows, lim.of, repo), base, now_text, code)
+            found += touched(old_smells(counted(rows_now, off, lim.is_test), old_rows, lim.of, repo), base, now_text,
+                             code)
         cloned = clones.result() if clones else []
         found += clone_smells(keep, cloned, set(now_text), base, lim)
-        found += unused_smells(repo, unused.result() if unused else [], set(now_text), base)
+        found += unused_smells(repo, unused.result() if unused else [], set(now_text), base, lim.is_test)
         found += real_tree_smells(real.result(), Change(repo, base, now_text, old_text, code), lim, off)
         found += [] if UNTESTED_FILE in off else untested_smells(repo, now_text, old_text,
-                                                                 lambda: deleted_texts(repo, base) if base else {})
+                                                                 lambda: deleted_texts(repo, base) if base else {},
+                                                                 lim.is_test)
     rows.save()
     for s in found:
         s.compared = base is not None
+        test_level(s, lim.is_test)
     ordered = sorted(found, key=lambda s: (s.level != "block", str(s.file), s.line))
-    return Scan(ordered, test_clones(keep, cloned, set(now_text), lim.of)), list(dict.fromkeys(notes))
+    return Scan(ordered, test_clones(keep, cloned, set(now_text), lim.of, lim.is_test)), list(dict.fromkeys(notes))
 
 
 def gate_smells(repo: Path, files: List[Path], known: set, base: str = "HEAD"

@@ -1,0 +1,9 @@
+# What tells test code by who uses it (lib/broom/testcode.py, decision test-code-by-use): the path of each package a
+# Go file imports, so an import named in a comment or a string is never taken for one. These name no smell.
+id: test-use-go-import
+language: Go
+message: the path a Go import names
+rule:
+  kind: interpreted_string_literal
+  pattern: $PATH
+  inside: { kind: import_spec, field: path }

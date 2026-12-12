@@ -14,11 +14,17 @@ from broom.jsmeasure import drop_test_callbacks
 from broom.measure import Raw
 from broom.reading import Reader
 from broom.smells import RepoLimits, compare_occurrences, find_smells, made_worse, noise
+from broom.testrot import TEST_FILE
 
 
 def todo(line: int, text: str = "# TODO: x") -> Raw:
     return Raw("a.py", line, "todo", text, 1, "ruff")
 
+
+
+def by_path(rel: str) -> bool:
+    """Whether a file is test code by its path alone, as these tests of the path rule ask."""
+    return bool(TEST_FILE.search(rel))
 
 class SmellTest(BroomCase):
     def test_an_occurrence_counts_only_when_the_file_gains_one(self) -> None:
@@ -72,18 +78,18 @@ class SmellTest(BroomCase):
         self.assertNotIn("more;", render({**data, "total": 1}))
 
     def test_test_complexity_is_noise(self) -> None:
-        self.assertTrue(noise(Raw("pkg/a_test.go", 1, "complexity", "TestX", 30, "go")))
-        self.assertFalse(noise(Raw("pkg/a.go", 1, "complexity", "Run", 30, "go")))
-        self.assertFalse(noise(Raw("pkg/a_test.go", 1, "function_lines", "TestX", 120, "go")), "long tests count")
+        self.assertTrue(noise(Raw("pkg/a_test.go", 1, "complexity", "TestX", 30, "go"), by_path))
+        self.assertFalse(noise(Raw("pkg/a.go", 1, "complexity", "Run", 30, "go"), by_path))
+        self.assertFalse(noise(Raw("pkg/a_test.go", 1, "function_lines", "TestX", 120, "go"), by_path), "long tests count")
 
     def test_a_go_test_helper_package_and_conftest_are_test_code(self) -> None:
         for rel in ("cache/cachetest/fixtures.go", "net/http/httptest/server.go", "conftest.py", "pkg/conftest.py"):
             with self.subTest(rel=rel):
-                self.assertTrue(noise(Raw(rel, 1, "magic_numbers", "magic_numbers", 1, "go")))
+                self.assertTrue(noise(Raw(rel, 1, "magic_numbers", "magic_numbers", 1, "go"), by_path))
                 self.assertEqual(RepoLimits(self.repo({"a.py": "x = 1\n"})).of(rel)["file_lines"], (800, 2000))
         for rel in ("cache/cache.go", "cache/cachetest/internal/x.go", "cachetest.go", "pkg/cachetest/a.py"):
             with self.subTest(rel=rel):
-                self.assertFalse(noise(Raw(rel, 1, "magic_numbers", "magic_numbers", 1, "go")), "code")
+                self.assertFalse(noise(Raw(rel, 1, "magic_numbers", "magic_numbers", 1, "go"), by_path), "code")
 
     @unittest.skipUnless(shutil.which("golangci-lint"), "golangci-lint missing")
     def test_a_fixture_number_in_a_go_test_helper_package_is_no_smell(self) -> None:

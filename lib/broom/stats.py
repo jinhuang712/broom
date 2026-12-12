@@ -18,6 +18,7 @@ from .gitutil import git
 from .maintained import Maintained, generated_among
 from .mdlinks import known_paths
 from .statscan import MD_LANG, OTHER_LANGS, Facts, link_facts, scan
+from .testcode import TestCode
 from .syntax import MISSING
 from .statsgit import history, top_counts
 from .testrot import needs_test, stem_of, tested
@@ -36,6 +37,9 @@ def collect(repo: Path, paths: List[Path]) -> List[Facts]:
     code = code_lines({rel: text for rel, lang, text in read if lang not in OTHER_LANGS}, [], repo)
     known = known_paths(existing(repo)) if any(lang == MD_LANG for _, lang, _ in read) else set()
     facts = [scan(rel, lang, text, trees.get(rel), len(code[rel]) if rel in code else 0) for rel, lang, text in read]
+    is_test = TestCode(repo)
+    for f in facts:  # a helper only tests use is test code too, which its path doesn't say
+        f.test = f.test or (f.lang not in OTHER_LANGS and is_test(f.rel))
     return [link_facts(f, text, known) if lang == MD_LANG else f for f, (_, lang, text) in zip(facts, read)]
 
 
@@ -134,7 +138,7 @@ def untested(facts: List[Facts], reach: Reach) -> Tuple[int, List[Facts], int]:
     report judged. Where the report speaks of a file (`reach`), a file no test reached a line of is untested; elsewhere
     the pairing goes by file name. Files of a language with no such naming (CSS, Rust) are not counted."""
     named = tested((f.rel, f.lang) for f in facts)
-    code = [f for f in facts if needs_test(f.rel, f.lang)]
+    code = [f for f in facts if needs_test(f.rel, f.lang) and not f.test]
     judged = {f.rel for f in code if reach.knows(f.rel, f.lang)}
     bare = [f for f in code if (not reach.reached(f.rel) if f.rel in judged else (f.lang, stem_of(f.rel)) not in named)]
     return len(code), sorted(bare, key=lambda f: (-f.lines, f.rel)), len(judged)

@@ -43,5 +43,5 @@ def find_sizes(repo: Path, files: List[Path], metric: str, count: int) -> Tuple[
         measured = rows.measure(Path(tmp) / "now", texts, notes)
     rows.save()
     off = tuple(repo_config(repo).get("smells_off") or ())
-    under = [r for r in counted(measured, off) if r.metric == metric and not level(r.value, lim.of(r.rel)[metric])]
+    under = [r for r in counted(measured, off, lim.is_test) if r.metric == metric and not level(r.value, lim.of(r.rel)[metric])]
     return sorted(under, key=lambda r: (-r.value, r.rel, r.line))[:count], list(dict.fromkeys(notes))

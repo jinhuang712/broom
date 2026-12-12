@@ -139,7 +139,7 @@ def moved_here(text: str, lines: Iterable[int], pool: Counter) -> bool:
 
 
 def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str]],
-                    gone: Callable[[], Dict[str, str]] = dict) -> List[Smell]:
+                    gone: Callable[[], Dict[str, str]], is_test: Callable[[str], bool]) -> List[Smell]:
     """A hint for each code file among `now` (path to text) that `old`, the same files at the base, lacks, that holds at
     least `MIN_CODE_LINES` code lines and that no test covers: by the coverage report, written after it, where it
     speaks of the file; else with no test file named for it anywhere in the repo, as the pairing goes (in Rust, no
@@ -152,7 +152,7 @@ def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str
            and (needs_test(rel, lang_of(Path(rel))) or lang_of(Path(rel)) == "rust")}
     sized = {rel: lines for rel, lines in code_lines(new, []).items() if len(lines) >= MIN_CODE_LINES}
     pool = taken_out(now, old, gone()) if sized else Counter()
-    added = [rel for rel, lines in sized.items() if not moved_here(new[rel], lines, pool)]
+    added = [rel for rel, lines in sized.items() if not moved_here(new[rel], lines, pool) and not is_test(rel)]
     if not added:
         return []
     listed = (git(["ls-files", "--cached", "--others", "--exclude-standard"], repo) or "").splitlines()
@@ -182,14 +182,15 @@ def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str
 DUPLICATE_TESTS = "duplicate_tests"
 
 
-def test_clones(keep: Maintained, clones: List[Clone], scope: Set[str],
-                limits_of: Callable[[str], Limits]) -> List[Clone]:
-    """The clones with both sides in test files that someone maintains here (not generated, not legacy), a side in
-    `scope`, and past the duplicate limit of tests: the largest first. The checks on a change leave these out."""
+def test_clones(keep: Maintained, clones: List[Clone], scope: Set[str], limits_of: Callable[[str], Limits],
+                is_test: Callable[[str], bool]) -> List[Clone]:
+    """The clones with both sides in test code (`is_test`) that someone maintains here (not generated, not legacy), a
+    side in `scope`, and past the duplicate limit of tests: the largest first. The checks on a change leave these
+    out."""
     out = []
     for c in clones:
         sides = (c.rel, c.other)
-        if not all(TEST_FILE.search(rel) and keep(rel) and not keep.legacy(rel) for rel in sides):
+        if not all(is_test(rel) and keep(rel) and not keep.legacy(rel) for rel in sides):
             continue
         if scope.isdisjoint(sides) or any(generated(keep.repo / rel) for rel in sides):
             continue
