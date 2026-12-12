@@ -71,8 +71,40 @@ def sweep_smells(root: Path, code: List[Path], args: argparse.Namespace) -> int:
     return len(found)
 
 
+def sweep_commit(args: argparse.Namespace) -> int:
+    """`broom sweep --commit REV`: what that one commit changed, checked as its own tree held it, in a temporary
+    checkout of it against its parent (against nothing for a first commit). `--base REV~1` would cover every later
+    commit and the uncommitted work too, measured as they are now. Report only: a checkout that goes away is never
+    formatted."""
+    from .compare import checkout  # a checkout only for this scope
+
+    root = git_root(Path.cwd().resolve())
+    sha = (git(["rev-parse", "--verify", "-q", f"{args.commit}^{{commit}}"], root) or "").strip() if root else ""
+    if not sha:
+        raise SystemExit(f"broom: unknown revision {args.commit!r}")
+    parent = (git(["rev-parse", "--verify", "-q", f"{sha}~1"], root) or "").strip()
+    wanted = [Path(a).resolve() for a in args.paths]
+    here = Path.cwd()
+    with checkout(root, sha) as tree:
+        args.paths = [str(tree / w.relative_to(root)) for w in wanted if w == root or root in w.parents]
+        args.base = parent or empty_tree(root)
+        args.commit, args.check, args.fix = None, True, False
+        os.chdir(tree)
+        try:
+            return cmd_sweep(args)
+        finally:
+            os.chdir(here)
+
+
+def empty_tree(root: Path) -> str:
+    """The id of the empty tree in the repo at `root`, what a first commit is compared with."""
+    return (git(["hash-object", "-t", "tree", "/dev/null"], root) or "").strip()
+
+
 def cmd_sweep(args: argparse.Namespace) -> int:
     """Run `broom sweep` on the scope given: format the changed files, then lint and type-check; 1 if issues remain."""
+    if getattr(args, "commit", None):
+        return sweep_commit(args)
     files, changed, root = scope_files(args)
     if not files:
         say("broom: nothing to sweep in that scope")
@@ -350,6 +382,8 @@ def add_sweep_parsers(sub: argparse._SubParsersAction) -> None:
     scope = s.add_mutually_exclusive_group()
     scope.add_argument("--staged", action="store_true", help="only the staged changes")
     scope.add_argument("--base", metavar="REV", help="changes since REV, e.g. HEAD~3 or $(git merge-base HEAD main)")
+    scope.add_argument("--commit", metavar="REV",
+                       help="that one commit alone, as its tree held it, from a temporary checkout (report only)")
     scope.add_argument("--all", action="store_true", help="the whole repo, every line (report only unless --fix)")
     mode = s.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="report only, don't format")

@@ -39,8 +39,8 @@ A **change** scan lists what a change made worse, and the old smells in the code
 |---|---|
 | "my changes", "what I changed lately" | `broom sweep --check` |
 | "what I staged", "what's about to be committed" | `broom sweep --check --staged` |
-| "the last commit", "the last 3 commits" | `broom sweep --check --base HEAD~1`, `broom sweep --check --base HEAD~3` |
-| "commit abc123", "since <commit or tag>" | `broom sweep --check --base abc123~1`, `broom sweep --check --base <rev>` |
+| "the last commit", "commit abc123" | `broom sweep --commit HEAD`, `broom sweep --commit abc123`: that commit alone, as its tree held it |
+| "the last 3 commits", "since <commit or tag>" | `broom sweep --check --base HEAD~3`, `broom sweep --check --base <rev>`: the uncommitted work too |
 | "this branch", "my PR" | `broom sweep --check --base "$(git merge-base HEAD <default branch>)"` |
 | any of these "in src/api" | add the paths |
 

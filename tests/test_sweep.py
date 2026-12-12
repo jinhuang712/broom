@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from support import (
-    BROOM, HAS_GO, HAS_GOPLS, HAS_PY, HAS_PYRIGHT, HAS_TS, TS_BAD, BroomCase,
+    BROOM, HAS_GO, HAS_GOPLS, HAS_PY, HAS_PYRIGHT, HAS_TS, TS_BAD, BroomCase, py_function,
 )
 
 from broom.fmt import keep_hunks
@@ -45,6 +45,28 @@ class SweepTest(BroomCase):
         out = self.cli(r, "sweep", "--check", "--base", "HEAD~1").stdout
         self.assertIn("`sys` imported but unused", out)
         self.assertNotIn("`os`", out)
+
+    def test_sweep_commit_covers_that_commit_alone_as_its_tree_held_it(self) -> None:
+        r = self.repo({"a.py": "x = 1\n"})
+        (r / "middle.py").write_text(py_function("middle", 130))
+        self.sh(r, "git", "add", "middle.py")
+        self.sh(r, "git", "commit", "-qm", "middle")
+        sha = self.sh(r, "git", "rev-parse", "HEAD").strip()
+        (r / "middle.py").write_text(py_function("middle", 140))
+        (r / "later.py").write_text(py_function("later", 150).replace("+=", "-="))
+        self.sh(r, "git", "add", "middle.py", "later.py")
+        self.sh(r, "git", "commit", "-qm", "later")
+        (r / "dirty.py").write_text(py_function("dirty", 160).replace("+=", "*="))
+        out = self.cli(r, "sweep", "--commit", sha[:8]).stdout
+        self.assertIn("middle is 130 code lines long", out, "as the commit left it, not as a later one did")
+        self.assertNotIn("later", out)
+        self.assertNotIn("dirty", out)
+        self.assertEqual(len(self.sh(r, "git", "worktree", "list").splitlines()), 1, "the checkout is gone")
+        self.assertIn("unknown revision", self.cli(r, "sweep", "--commit", "nope").stderr)
+
+    def test_sweep_commit_of_the_first_commit_sweeps_all_it_added(self) -> None:
+        r = self.repo({"a.py": py_function("first", 120)})
+        self.assertIn("first is 120 code lines long", self.cli(r, "sweep", "--commit", "HEAD").stdout)
 
     @unittest.skipUnless(HAS_PY, "ruff missing")
     def test_sweep_all_reports_old_issues_and_formats_only_with_fix(self) -> None:

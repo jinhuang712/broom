@@ -18,13 +18,14 @@ Status: ✅ built · ⬜ planned
 
 **Status**: ✅
 
-`broom sweep [--staged | --base REV | --all] [--check | --fix] [--include-known] [--scope SCOPE] [paths...]` formats, lints and type-checks a set of files.
+`broom sweep [--staged | --base REV | --commit REV | --all] [--check | --fix] [--include-known] [--scope SCOPE] [paths...]` formats, lints and type-checks a set of files.
 
 | Flag | Means | Default |
 |---|---|---|
 | none | the uncommitted changes | — |
 | `--staged` | only the staged files | off |
-| `--base REV` | the files changed since REV | off |
+| `--base REV` | the files changed since REV, the uncommitted ones too | off |
+| `--commit REV` | that one commit alone, as its tree held it, from a temporary checkout; report only | off |
 | `--all` | the whole repo with every line counted | off |
 | `--check` | report only | off |
 | `--fix` | with `--all`, also format every file | off |
