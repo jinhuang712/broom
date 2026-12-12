@@ -55,6 +55,18 @@ class TurnTest(BroomCase):
         reason = self.stop(r, "t1")["reason"]
         self.assertIn("by_wrapper is 120 code lines long (hard limit 100; new)", reason, "measured from the prompt's HEAD")
 
+    def test_a_file_the_turn_only_starts_tracking_is_not_its_own(self) -> None:
+        r = self.repo({"a.py": "x = 1\n"})
+        (r / "old.py").write_text(py_function("before", 120))  # on disk before the prompt, git not told yet
+        (r / "edited.py").write_text("y = 1\n")
+        self.hook("prompt", {"session_id": "n1", "cwd": str(r)})
+        (r / "edited.py").write_text(py_function("during", 120).replace("+=", "-="))
+        self.sh(r, "git", "add", "old.py", "edited.py")
+        self.sh(r, "git", "commit", "-qm", "track what was there")
+        reason = self.stop(r, "n1").get("reason", "")
+        self.assertNotIn("before is 120", reason, "the turn wrote no line of it, it only took it into git")
+        self.assertIn("during is 120 code lines long", reason, "a file the turn wrote before tracking it is its own")
+
     def test_commits_the_turn_brought_in_are_not_its_own(self) -> None:
         r = self.repo({"a.py": "x = 1\n"})
         branch = self.sh(r, "git", "branch", "--show-current").strip()

@@ -80,15 +80,27 @@ def committed_in_turn(root: Path, snap: dict, head: str) -> List[str]:
 
 def changed_since_snapshot(d: Path, root: Path, now: dict) -> List[Path]:
     """Code files, and the repo's .broom.json, changed since the snapshot by any means, and those committed since,
-    as they are in the tree `now`."""
+    as they are in the tree `now`. A file committed as it stood at the snapshot, untracked or changed then, was only
+    taken into git by the turn: what it holds was there before the prompt."""
     snap = load_json(d / SNAPSHOT, {}).get(str(root))
     if not snap:
         return []
     out = [root / rel for rel, stat in now["files"].items() if snap["files"].get(rel) != stat]
     if snap.get("head") and now["head"] and now["head"] != snap["head"]:
         committed = committed_in_turn(root, snap, now["head"])
-        out += [root / n for n in committed if n == REPO_FILE or lang_of(root / n)]
+        out += [root / n for n in committed
+                if (n == REPO_FILE or lang_of(root / n)) and not as_at_snapshot(root / n, snap["files"].get(n))]
     return [f for f in dict.fromkeys(out) if f.is_file()]
+
+
+def as_at_snapshot(path: Path, seen: Optional[List[int]]) -> bool:
+    """Whether the file at `path` has the modification time and size the snapshot saw (`seen`, None if it saw no
+    change in it): the turn wrote nothing into it."""
+    try:
+        st = path.stat()
+    except OSError:
+        return False
+    return seen is not None and [st.st_mtime_ns, st.st_size] == list(seen)
 
 
 def turn_base(d: Path, root: Optional[Path]) -> str:

@@ -55,6 +55,7 @@ ALLOWED: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("state", "read_hook_input"): (RUNTIME, "how long a hook waits for its input"),
     ("testrot", "newer_side.written"): (ORDER, "the side of a copy written last"),
     ("testrun", "note_run"): (STAMP, "when a test run was noted"),
+    ("turns", "as_at_snapshot"): (CHANGE, "a committed file unchanged since the prompt"),
     ("turns", "committed_in_turn"): (ORDER, "a commit made after the prompt (decision 041)"),
     ("turns", "snapshot"): (ORDER, "when the prompt came, for decision 041"),
     ("turns", "tree"): (CHANGE, "a file changed since the prompt"),
