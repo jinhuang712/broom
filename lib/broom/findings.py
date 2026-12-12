@@ -45,3 +45,15 @@ def failure(out: str, err: str) -> str:
     """The first lines explaining why a tool failed; some tools print config errors on stdout."""
     rows = [r.strip(" |x\t") for r in (err.strip() or out.strip()).splitlines()]
     return " / ".join(r for r in rows if r)[:200] or "no output"
+
+
+FINISHED = (0, 1)  # ruff's, golangci-lint's and oxlint's exits for a run that finished: none found, some found
+
+
+def failed_run(rc: int, out: str, err: str, ok: Optional[Tuple[int, ...]] = None) -> Optional[str]:
+    """Why a tool's run that ended (`rc`, not a timeout) failed, or None when it ran: an exit outside `ok`, the exits
+    the tool documents for a finished run, or any exit but 0 with nothing on stdout, where a finished run prints its
+    report, an empty one included. Read as no findings, such a run would make its smells look gone."""
+    if (ok is not None and rc not in ok) or (rc != 0 and not out.strip()):
+        return f"exit {rc}: {failure('', err) if err.strip() else failure(out, err)}"
+    return None

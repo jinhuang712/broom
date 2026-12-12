@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from .findings import failed_run
+
 Limits = Dict[str, Tuple[int, int]]
 TOOL_TIMEOUT = 90
 
@@ -49,10 +51,18 @@ class Reader:
             self.add(rel, first, metric, size, name)
             self.rows[-1].span = last - first + 1
 
-    def json(self, rc: Optional[int], out: str, empty):
-        """Parse a tool's JSON `out`; a timeout, or empty or bad output, adds a note and gives `empty`."""
+    def json(self, done: Tuple[Optional[int], str, str], empty, ok: Optional[Tuple[int, ...]] = None,
+             binary: str = ""):
+        """Parse the JSON a tool printed; `done` is its run's exit code, stdout and stderr. A timeout, a run that
+        failed (`failed_run`, with the exits `ok` for a finished run) or bad output adds a note and gives `empty`. A
+        failed run's note names the `binary`."""
+        rc, out, err = done
         if rc is None:
             self.notes.append(f"timeout:{self.tool} measuring smells")
+            return empty
+        why = failed_run(rc, out, err, ok)
+        if why:
+            self.notes.append(f"{binary or self.tool} failed measuring smells ({why.replace(': ', '): ', 1)}")
             return empty
         try:
             return json.loads(out) if out.strip() else empty

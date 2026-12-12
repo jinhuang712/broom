@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from .config import SMELL_PRESENCE
+from .findings import FINISHED
 from .gitutil import run
 from .jstree import js_text
 from .reading import TOOL_TIMEOUT, Limits, Reader, number, quoted_name
@@ -75,9 +76,9 @@ def run_oxlint(r: Reader, exe: str, name: str, config: dict, rels: List[str]) ->
     """The findings of one oxlint run, with `config` written to a file named for `name`."""
     cfg = r.root.parent / f"{r.root.name}-{name}.json"
     cfg.write_text(json.dumps(config))
-    rc, out, _ = run([exe, "-c", str(cfg), "-f", "json", "--no-error-on-unmatched-pattern", *rels], r.root,
-                     timeout=TOOL_TIMEOUT)
-    return r.json(rc, out, {}).get("diagnostics", [])
+    done = run([exe, "-c", str(cfg), "-f", "json", "--no-error-on-unmatched-pattern", *rels], r.root,
+               timeout=TOOL_TIMEOUT)
+    return r.json(done, {}, FINISHED, "oxlint").get("diagnostics", [])
 
 
 LENGTHS = ("function_lines", "type_lines")  # broom counts these in code lines, over the lines oxlint labels

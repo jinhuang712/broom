@@ -61,7 +61,7 @@ The base revision is checked out into a temporary linked worktree in the system'
 
 Smells match across the two measurings by file, smell and the function's name, else the text of the line. A file git sees as renamed is matched to its old path.
 
-A tool that can't run in the temporary tree, as when its dependencies are installed only in the working tree, leaves a note on one side only. The smells of that tool are then left out of every count and list, and the report names the kinds that are not comparable. A tool that fails there without a note is not caught.
+A tool that can't run in the temporary tree, as when its dependencies are installed only in the working tree, leaves a note on one side only. The smells of that tool are then left out of every count and list, and the report names the kinds that are not comparable. A tool that fails leaves that note even when it says nothing: ruff, golangci-lint and oxlint fail on an exit other than 0 or 1, any tool on an exit other than 0 with nothing on stdout, and clippy on an error that is no lint, which means the crate didn't build. Read as an empty report, such a run would make the tool's smells look gone or new.
 
 The caches golangci-lint and clippy make for the temporary path stay until their count bound trims them: the newest 20 golangci-lint caches and 10 clippy build folders are kept.
 

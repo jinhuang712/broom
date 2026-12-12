@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from .config import DEAD_CODE, OPTIONAL_NOTE
-from .findings import failure
+from .findings import FINISHED, failed_run, failure
 from .foldercycles import js_folder_cycles, python_folder_cycles
 from .gomeasure import assigned_globals
 from .gitutil import run
@@ -121,6 +121,10 @@ def go_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
             if rc is None:
                 notes.append(f"timeout:golangci-lint measuring smells in {module}")
                 continue
+            why = failed_run(rc, out, err, FINISHED)
+            if why:
+                notes.append(f"golangci-lint failed measuring smells in {module} ({why.replace(': ', '): ', 1)}")
+                continue
             try:
                 issues = (json.loads(out) if out.strip() else {}).get("Issues") or []
             except ValueError:
@@ -211,10 +215,14 @@ def js_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
     with tempfile.TemporaryDirectory(prefix="broom-realtree-") as tmp:
         cfg = Path(tmp) / "oxlint.json"
         cfg.write_text(json.dumps(js_config(typed=typed, cycles=want_cycles)))
-        rc, out, _ = run([exe, "-c", str(cfg), "-f", "json", "--no-error-on-unmatched-pattern",
-                          *(["--type-aware"] if typed else []), *files], repo, timeout=timeout)
+        rc, out, err = run([exe, "-c", str(cfg), "-f", "json", "--no-error-on-unmatched-pattern",
+                            *(["--type-aware"] if typed else []), *files], repo, timeout=timeout)
     if rc is None:
         notes.append("timeout:oxlint measuring import cycles and deprecated calls")
+        return []
+    why = failed_run(rc, out, err, FINISHED)
+    if why:
+        notes.append(f"oxlint failed measuring import cycles and deprecated calls ({why.replace(': ', '): ', 1)}")
         return []
     try:
         diagnostics = (json.loads(out) if out.strip() else {}).get("diagnostics") or []
@@ -243,6 +251,17 @@ def diagnostics(out: str) -> Iterator[dict]:
             continue
         if isinstance(message, dict):
             yield message
+
+
+def clippy_failure(rc: int, out: str, err: str) -> Optional[str]:
+    """Why clippy linted nothing in a crate, or None when it ran: it exited with an error that is no lint, one with a
+    compiler error code such as `E0425` or with no code, so the crate didn't build; or with nothing on stdout, as when
+    cargo can't fetch a dependency. A lint the crate's own `deny` made an error is still a lint."""
+    if rc == 0:
+        return None
+    codes = [((m.get("code") or {}).get("code") or "") for m in diagnostics(out) if m.get("level") == "error"]
+    broken = [c for c in codes if not c or (c[:1] == "E" and c[1:].isdigit())]
+    return f"exit {rc}: {failure('', err) if err.strip() else failure(out, err)}" if broken or not codes else None
 
 
 def message_found(repo: Path, crate: Path, message: dict, soft: Dict[str, int],
@@ -313,10 +332,14 @@ def rust_found(repo: Path, rels: List[str], soft: Dict[str, int], notes: List[st
             notes.append(OUT_OF_TIME.format(tool="clippy"))
             break
         conf, target = clippy_dirs(crate, soft)
-        rc, out, _ = run([cargo, "clippy", "--message-format=json", "--quiet", "--", *RUST_FLAGS], crate,
-                         timeout=timeout, env={"CLIPPY_CONF_DIR": str(conf), "CARGO_TARGET_DIR": str(target)})
+        rc, out, err = run([cargo, "clippy", "--message-format=json", "--quiet", "--", *RUST_FLAGS], crate,
+                           timeout=timeout, env={"CLIPPY_CONF_DIR": str(conf), "CARGO_TARGET_DIR": str(target)})
         if rc is None:
             notes.append(f"timeout:cargo clippy measuring smells in {crate} (cold build?)")
+            continue
+        why = clippy_failure(rc, out, err)
+        if why:
+            notes.append(f"cargo clippy failed measuring smells in {crate} ({why.replace(': ', '): ', 1)}")
             continue
         found += rust_messages(repo, crate, out, soft)
     return found

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import unittest
 from unittest import mock
@@ -9,7 +10,7 @@ from unittest import mock
 from support import HAS_GO, BroomCase, no_depcruise
 
 from broom.config import SMELL_LIMITS
-from broom.realtree import TOOL_TIMEOUT, Budget, clippy_dirs, find_in_real_tree
+from broom.realtree import TOOL_TIMEOUT, Budget, clippy_dirs, clippy_failure, find_in_real_tree
 from broom.smells import find_smells
 
 SOFT = {metric: pair[0] for metric, pair in SMELL_LIMITS.items()}
@@ -176,3 +177,22 @@ class RealTreeTest(BroomCase):
                                   Budget(60, off=("import_cycle", "deprecated_api", "folder_cycle"))),
                 [],
             )
+
+
+class ClippyFailureTest(unittest.TestCase):
+    @staticmethod
+    def rows(*errors: object) -> str:
+        """cargo's JSON rows: one compiler message per error code in `errors` (None for one with no code)."""
+        return "\n".join(json.dumps({"reason": "compiler-message",
+                                     "message": {"level": "error", "code": code and {"code": code}}})
+                         for code in errors)
+
+    def test_a_crate_that_doesnt_build_failed_and_one_that_denies_a_lint_did_not(self) -> None:
+        self.assertIsNone(clippy_failure(0, "", ""))
+        self.assertIsNone(clippy_failure(101, self.rows("clippy::too_many_arguments"), "could not compile"),
+                          "the crate's own deny made a lint an error")
+        self.assertEqual(clippy_failure(101, self.rows("E0425"), "error: could not compile `c`"),
+                         "exit 101: error: could not compile `c`")
+        self.assertEqual(clippy_failure(101, self.rows(None), "error: expected one of"), "exit 101: error: expected one of")
+        self.assertEqual(clippy_failure(101, "", "error: failed to fetch"), "exit 101: error: failed to fetch")
+

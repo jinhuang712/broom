@@ -14,6 +14,7 @@ from gitwork import GitWork
 from support import py_function
 
 from broom import compare, rowcache
+from broom.findings import failed_run
 from broom.smell import Smell
 from broom.state import short_hash
 
@@ -163,9 +164,31 @@ class CompareTest(GitWork):
         self.assertIn(f"at v1: {missing}", d["notes"])
         self.assertEqual((d["gone"], d["new"]), ([], []), "what only one measuring found is not 'gone' or 'new'")
 
+    def test_a_tool_that_fails_without_a_word_in_the_base_checkout_leaves_its_kinds_out(self) -> None:
+        """A ruff that exits 2 and prints nothing on stdout, as it does on an option it can't read, only on the base's
+        file: its smells would read as new, so python is not comparable and the note says why."""
+        r = self.history_repo([(300, {"a.py": "# fail-ruff\n" + one("huge", 120)})])
+        self.sh(r, "git", "tag", "v1")
+        (r / "a.py").write_text(one("huge", 120))
+        fakes = {"ruff": 'if /usr/bin/grep -q -e fail-ruff -- "$@" 2>/dev/null; then echo "error: cannot read" >&2; exit 2; fi\necho "[]"'}
+        done = self.cli(r, "compare", "v1", "--json", env=self.fake_path(fakes=fakes))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        d = json.loads(done.stdout)
+        self.assertEqual(d["not_comparable"]["tools"], ["python"])
+        self.assertIn("at v1: ruff failed measuring smells (exit 2): error: cannot read", d["notes"])
+
     def test_a_tool_missing_in_both_is_not_a_difference(self) -> None:
         notes = ["missing:ruff (brew install ruff)"]
         self.assertEqual(compare.uncomparable([], [], (notes, list(notes))), set())
         self.assertEqual(compare.uncomparable([], [], (notes, [])), {"python"})
         self.assertEqual(compare.tools_in("timeout:cargo clippy measuring smells in /x", {"clippy", "go"}), {"clippy"})
         self.assertEqual(compare.tools_in("golangci-lint failed measuring smells in /x", {"go"}), {"go"})
+
+    def test_a_run_failed_when_its_exit_is_no_finished_one_or_it_printed_nothing_but_an_error(self) -> None:
+        self.assertIsNone(failed_run(0, "[]", ""))
+        self.assertIsNone(failed_run(1, "[{}]", "", ok=(0, 1)), "1 is ruff's and golangci-lint's exit with findings")
+        self.assertIsNone(failed_run(2, "[{}]", ""), "a tool whose exits aren't listed and that printed a report")
+        self.assertEqual(failed_run(2, "", "error: bad option\n", ok=(0, 1)), "exit 2: error: bad option")
+        self.assertEqual(failed_run(7, '{"Issues": []}', "level=error msg=typechecking", ok=(0, 1)),
+                         "exit 7: level=error msg=typechecking", "golangci-lint logged an error and found nothing")
+        self.assertEqual(failed_run(-6, "", "error: Could not read file"), "exit -6: error: Could not read file")
