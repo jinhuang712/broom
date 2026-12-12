@@ -31,8 +31,9 @@ from .config import TESTS_FAILED, TESTS_NOT_RUN, TESTS_TOOL, repo_config, settin
 from .findings import Issue
 from .gitutil import git, git_root, main_worktree
 from .passed import rel_paths, worktree_blobs
-from .state import append_line, read_lines, session_dir
-from .testcmd import test_dirs
+from .state import append_line, load_json, read_lines, session_dir
+from .testcmd import piped_test_run, test_dirs
+from .turns import FINISHED, TASKS
 
 MAX_COMMAND = 500  # characters of a command a note keeps
 MAX_SHOWN = 100  # characters of a command a finding shows
@@ -40,6 +41,11 @@ MAX_ERROR = 80  # characters of an error's first line a note keeps
 MAX_NAMED = 3  # files a finding names before "and N more"
 MAX_RUNS = 200  # the test-run notes a session keeps, the newest: they outlive the turn
 NOT_RUN = "no test ran after the last change to code"
+PIPED = "piped"  # a start's `unproven`: its output went into a pipe before pipefail was on
+BACKGROUND = "background"  # a start's `unproven`: it runs in the background, where no hook sees it end
+WHY_UNPROVEN = {PIPED: "its exit is that of the command it is piped into; run it after `set -o pipefail`",
+                BACKGROUND: "it runs in the background, and the turn's end saw no task of it finish"}
+PASSED_TASK = {"completed", "done"}  # a background task's status that says its command exited 0
 
 
 def command_of(data: dict) -> str:
@@ -70,11 +76,30 @@ def note_run(data: dict, command: str, **more: object) -> None:
 
 
 def note_start(data: dict, command: str, dirs: List[Path]) -> None:
-    """Note a test run that starts in the directories `dirs`, with what content it tests in the repo of each."""
+    """Note a test run that starts in the directories `dirs`, with what content it tests in the repo of each, and what
+    keeps its exit from telling whether the tests passed, if anything does."""
     from .testtree import snapshot  # the work tree is read only for a test run
 
     roots = dict.fromkeys(root for root in (git_root(d) for d in dirs) if root)
-    note_run(data, command, repos=[snapshot(root) for root in roots])
+    why = unproven(data, command)
+    note_run(data, command, repos=[snapshot(root) for root in roots], **({"unproven": why} if why else {}))
+
+
+def unproven(data: dict, command: str) -> Optional[str]:
+    """What keeps the exit of the test `command` from telling whether the tests passed: it runs in the background, or
+    pipes the tests' output into another command before pipefail is on. None when its exit tells."""
+    if (data.get("tool_input") or {}).get("run_in_background"):
+        return BACKGROUND
+    custom = repo_config(Path(data.get("cwd") or os.getcwd())).get("test_commands")
+    return PIPED if piped_test_run(command, custom) else None
+
+
+def background_task(data: dict) -> Optional[str]:
+    """The id of the background task a Bash call became, as its PostToolUse result names it: one started in the
+    background, or moved there when it ran past its timeout."""
+    task = (data.get("tool_response") or {}).get("backgroundTaskId") if isinstance(data.get("tool_response"), dict) \
+        else None
+    return str(task) if task else None
 
 
 def hook_pre_bash(data: dict) -> None:
@@ -97,7 +122,10 @@ def hook_ran(data: dict) -> None:
     tests ran on when they ran last in the command (decision 055)."""
     command = command_of(data)
     dirs = run_dirs(data, command) if command else []
-    if dirs:
+    task = background_task(data) if dirs else None
+    if task:
+        note_run(data, command, bg=task)  # it went on in the background: its exit 0 only says it started
+    elif dirs and not (data.get("tool_input") or {}).get("run_in_background"):
         note_start(data, command, dirs)
 
 
@@ -137,20 +165,36 @@ def accepted_here(d: Path) -> Set[str]:
     return {r["key"] for r in accepted_rows(d) if r.get("key")}
 
 
-def test_runs(rows: List[dict], root: Path) -> List[dict]:
+def test_runs(rows: List[dict], root: Path, tasks: Optional[Dict[str, str]] = None) -> List[dict]:
     """The test runs of the repo whose work tree is at `root` that the `rows` of a session tell, oldest first: each with its
     `exit` (None for one that didn't fail), its `cmd`, and the `head` and `dirty` blobs it tested there. A failure note
     belongs to the last run of its command that started before it. A run in another repo, or in none, is left out. The
     worktrees of one repo are one repo."""
-    starts = sorted((r for r in rows if "exit" not in r), key=lambda r: r["t"])
-    exits: Dict[int, object] = {}
-    for fail in (r for r in rows if "exit" in r):
-        before = [i for i, s in enumerate(starts) if s["cmd"] == fail["cmd"] and s["t"] <= fail["t"]]
-        if before:
-            exits[before[-1]] = fail["exit"]
+    starts = sorted((r for r in rows if "exit" not in r and "bg" not in r), key=lambda r: r["t"])
+    exits = last_start_of(starts, rows, "exit")
+    for i, task in last_start_of(starts, rows, "bg").items():
+        status = (tasks or {}).get(str(task), "")
+        if status in PASSED_TASK:
+            starts[i] = {k: v for k, v in starts[i].items() if k != "unproven"}
+        elif status in FINISHED:
+            exits[i] = f"its background task {status}"
+        else:
+            starts[i] = {**starts[i], "unproven": BACKGROUND}
     main = str(main_worktree(root))
-    return [{"cmd": s["cmd"], "exit": exits.get(i), "head": snap.get("head"), "dirty": snap.get("dirty")}
+    return [{"cmd": s["cmd"], "exit": exits.get(i), "unproven": s.get("unproven"), "head": snap.get("head"),
+             "dirty": snap.get("dirty")}
             for i, s in enumerate(starts) for snap in s.get("repos") or [] if snap.get("main") == main]
+
+
+def last_start_of(starts: List[dict], rows: List[dict], field: str) -> Dict[int, object]:
+    """For each row of `rows` holding `field` (a failure's `exit`, a background task's `bg`), the index in `starts` of
+    the last run of its command that started before it, with the row's value."""
+    out: Dict[int, object] = {}
+    for row in (r for r in rows if field in r):
+        before = [i for i, s in enumerate(starts) if s["cmd"] == row["cmd"] and s["t"] <= row["t"]]
+        if before:
+            out[before[-1]] = row[field]
+    return out
 
 
 def tracks_tests(repo: Path) -> bool:
@@ -193,14 +237,22 @@ def verdict(root: Path, files: List[Path], runs: List[dict]) -> Optional[Tuple[P
     if not current:
         return None  # git didn't say what the files hold: a check that can't tell blocks nothing
     seen = coverage(root, runs, current)
-    passing = set().union(*(c for run, c in zip(runs, seen) if run["exit"] is None))
+    passing = set().union(*(c for run, c in zip(runs, seen) if run["exit"] is None and not run.get("unproven")))
     missing = [rel for rel in sorted(by_rel) if rel not in passing]
     last = runs[-1] if runs else None
     if last and last["exit"] is not None and all(rel in seen[-1] for rel in missing):
         return by_rel[min(by_rel)], TESTS_FAILED, f"the last test run failed: {last['exit']}, `{one_line(last['cmd'])}`"
     if missing:
-        return by_rel[missing[0]], TESTS_NOT_RUN, f"{NOT_RUN}: {named(missing)}"
+        return by_rel[missing[0]], TESTS_NOT_RUN, f"{NOT_RUN}: {named(missing)}{unproven_note(runs, seen, missing)}"
     return None
+
+
+def unproven_note(runs: List[dict], seen: List[Set[str]], missing: List[str]) -> str:
+    """Why the last run that tested one of the `missing` files proves nothing, when that is so: said beside the
+    finding, so the next run is one that proves."""
+    last = next((run for run, c in zip(reversed(runs), reversed(seen)) if c & set(missing)), None)
+    why = WHY_UNPROVEN.get(str(last.get("unproven"))) if last and last["exit"] is None else None
+    return f"; `{one_line(last['cmd'])}` proves nothing: {why}" if last and why else ""
 
 
 def off_here(repo: Path) -> bool:
@@ -209,11 +261,11 @@ def off_here(repo: Path) -> bool:
     return isinstance(off, list) and TESTS_NOT_RUN in off
 
 
-def repo_finding(repo: Path, files: List[Path], rows: List[dict]) -> Optional[Issue]:
-    """The finding for a repo whose code `files` the turn changed, or None."""
+def repo_finding(repo: Path, files: List[Path], rows: List[dict], tasks: Dict[str, str]) -> Optional[Issue]:
+    """The finding for a repo whose code `files` the turn changed, or None. `tasks`: the background tasks' statuses."""
     if off_here(repo) or not tracks_tests(repo):
         return None
-    found = verdict(repo, files, test_runs(rows, repo))
+    found = verdict(repo, files, test_runs(rows, repo, tasks))
     return Issue(TESTS_TOOL, repo, found[0], 0, 0, found[1], found[2]) if found else None
 
 
@@ -229,5 +281,6 @@ def findings(d: Path, root: Optional[Path], files: List[Path]) -> List[Issue]:
         if repo:
             by_repo.setdefault(repo, []).append(f)
     rows, accepted = runs_of(d), {r.get("rule") for r in accepted_rows(d)}
-    found = (repo_finding(repo, group, rows) for repo, group in by_repo.items())
+    tasks = load_json(d / TASKS, {})
+    found = (repo_finding(repo, group, rows, tasks) for repo, group in by_repo.items())
     return [i for i in found if i is not None and i.rule not in accepted]

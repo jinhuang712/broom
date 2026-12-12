@@ -22,7 +22,7 @@ CODE_LINES = "Lengths count code lines (comments and blanks are free)."
 # Decision 051: a test file's shape stops nothing.
 IN_TESTS = ("In tests, only a skipped test, a broad or missing assertion, a swallowed error and a suppression stop "
             "a change.")
-TESTS = "Run the project's tests after your last code change."
+TESTS = "Run the project's tests after your last code change, in the foreground and unpiped or after `set -o pipefail`."
 
 
 def smells_off(repo: Path) -> List[str]:

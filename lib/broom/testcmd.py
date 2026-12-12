@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import shlex
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 
 from .gitcmd import ASSIGNMENT, WRAPPERS, command_dirs, split_commands, without_heredocs, without_redirections
 
@@ -38,6 +38,8 @@ SCRIPT_EXTENSIONS = {".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts"
 RUNNER_NAME = re.compile(r"(?:run[-_]?)?(?:all[-_]?)?tests?(?:[-_]?(?:all|suite|runner))?")  # run_tests, test, tests
 FOLDER_RUNNERS = {"run", "runner", "main", "all", "run_all", "run-all", "runall"}  # a runner's name in a tests folder
 UNDER_TESTS = re.compile(r"(^|/)(tests?|__tests__|Tests)/")
+OPERATOR_CHARS = ";&|()\n<>"  # what ends a word for the shell: command operators and redirections
+PIPES = {"|", "|&"}  # the operators after which a command's output goes into the next
 MAX_NESTING = 2  # `bash -c 'bash -c "pytest"'`: how deep a command inside a command is read
 
 
@@ -167,6 +169,50 @@ def part_runs_tests(words: Sequence[str], custom: object, depth: int) -> bool:
         return True
     return bool(TEST_TARGETS.get(prog, set()) & set(words[1:])) or (
         (INTERPRETER.fullmatch(prog) is not None or prog == "coverage") and runs_module(words))
+
+
+def operated_parts(command: str) -> List[Tuple[List[str], str]]:
+    """Each command of the line, as its words, with the operator that follows it ("" for the last): after `|` or `|&`
+    its output goes into the next command. A redirection and its target are no words of a command, so `2>&1` ends
+    none. A line the shell reading can't follow gives none."""
+    lex = shlex.shlex(without_heredocs(command), posix=True, punctuation_chars=OPERATOR_CHARS)
+    lex.whitespace = " \t\r"
+    lex.whitespace_split = True
+    lex.commenters = ""
+    out: List[Tuple[List[str], str]] = []
+    words: List[str] = []
+    target = False
+    try:
+        for tok in lex:
+            if tok and set(tok) <= set(OPERATOR_CHARS):
+                target = "<" in tok or ">" in tok
+                if not target:
+                    out.append((words, tok))
+                    words = []
+            elif target:
+                target = False
+            elif tok.strip():
+                words.append(tok)
+    except ValueError:
+        return []
+    return [(w, op) for w, op in out + [(words, "")] if w]
+
+
+def sets_pipefail(words: Sequence[str]) -> bool:
+    """Whether a command turns on the shell's pipefail (`set -o pipefail`, `set -euo pipefail`, zsh's `setopt
+    PIPE_FAIL`), after which a pipe fails when any command in it fails."""
+    return words[:1] in (["set"], ["setopt"]) and any("pipefail" in w.lower().replace("_", "") for w in words[1:])
+
+
+def piped_test_run(command: str, custom: object = None) -> bool:
+    """Whether a part of the Bash `command` that runs tests sends its output into a pipe before pipefail is on: the
+    pipe's exit is then its last command's, so the command's exit tells nothing of the tests."""
+    pipefail = False
+    for words, op in operated_parts(command):
+        pipefail = pipefail or sets_pipefail(unwrapped(words))
+        if op in PIPES and not pipefail and part_runs_tests(words, custom, 0):
+            return True
+    return False
 
 
 def is_test_run(command: str, custom: object = None, *, depth: int = 0) -> bool:

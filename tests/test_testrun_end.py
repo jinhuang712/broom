@@ -4,6 +4,8 @@ blocked like any finding, and passes fixed, accepted for its turn only, or put t
 from __future__ import annotations
 
 import json
+import uuid
+from pathlib import Path
 import unittest
 
 from test_asked import six
@@ -245,6 +247,66 @@ class OneTurnTest(TestRunCase):
         self.assertEqual(self.stop(r).get("decision"), "block")
         self.assertEqual(self.cli(r, "known", "--accept", "legacy").returncode, 0)
         self.assertIn("broom: Claude ACCEPTED 3 findings this turn on its own:", self.stop(r)["systemMessage"])
+
+
+class UnprovenRunTest(TestRunCase):
+    """A run whose exit says nothing of the tests counts for nothing until something says how they went (goal G2)."""
+
+    def bash_bg(self, r: Path, command: str) -> dict:
+        """The PreToolUse hook for a Bash command started in the background."""
+        return self.hook("commit", {"session_id": "s1", "cwd": str(r), "hook_event_name": "PreToolUse",
+                                    "tool_name": "Bash", "tool_input": {"command": command, "run_in_background": True},
+                                    "tool_use_id": uuid.uuid4().hex})
+
+    def went_on(self, r: Path, command: str, task: str, *, started_there: bool = True) -> dict:
+        """The PostToolUse hook for a Bash command that went on in the background as `task`: started there, or moved
+        there once it ran past its timeout."""
+        tool_input = {"command": command, **({"run_in_background": True} if started_there else {})}
+        return self.hook("test-ran", {"session_id": "s1", "cwd": str(r), "hook_event_name": "PostToolUse",
+                                      "tool_name": "Bash", "tool_input": tool_input,
+                                      "tool_response": {"stdout": "", "backgroundTaskId": task},
+                                      "tool_use_id": uuid.uuid4().hex})
+
+    def stop_with(self, r: Path, task: str, status: str) -> dict:
+        return self.hook("stop", {"session_id": "s1", "cwd": str(r), "permission_mode": "default",
+                                  "background_tasks": [{"id": task, "type": "local_bash", "status": status,
+                                                        "description": "the tests"}]})
+
+    def test_a_run_piped_into_another_command_proves_nothing_until_pipefail_is_on(self) -> None:
+        r = self.code_repo()
+        self.change(r)
+        piped = "python3 -m pytest -q 2>&1 | tail -5"
+        self.bash(r, piped)
+        self.ran(r, piped)  # tail exited 0, whatever pytest did
+        reason = self.stop(r)["reason"]
+        self.assertIn(f"{NOT_RUN_LINE}: a.py; `{piped}` proves nothing: its exit is that of the command it is piped "
+                      "into; run it after `set -o pipefail`", reason)
+        guarded = f"set -o pipefail; {piped}"
+        self.bash(r, guarded)
+        self.ran(r, guarded)
+        self.assertEqual(self.stop(r), {}, "with pipefail on, the pipe's exit is the tests' when they fail")
+
+    def test_a_run_in_the_background_counts_by_how_its_task_ended(self) -> None:
+        r = self.code_repo()
+        self.change(r)
+        self.bash_bg(r, "pytest -q")
+        self.went_on(r, "pytest -q", "b1")
+        self.assertEqual(self.stop_with(r, "b1", "running"), {}, "the turn's end waits for it once")
+        reason = self.stop_with(r, "b1", "running")["reason"]
+        self.assertIn("`pytest -q` proves nothing: it runs in the background, and the turn's end saw no task of it "
+                      "finish", reason)
+        self.assertIn("the last test run failed: its background task failed",
+                      self.stop_with(r, "b1", "failed")["reason"])
+        self.assertEqual(self.stop_with(r, "b1", "completed"), {}, "it exited 0")
+
+    def test_a_run_moved_to_the_background_past_its_timeout_counts_once_its_task_completed(self) -> None:
+        r = self.code_repo()
+        self.change(r)
+        self.bash(r, "pytest")
+        self.went_on(r, "pytest", "b2", started_there=False)
+        self.assertEqual(self.stop_with(r, "b2", "running"), {}, "the turn's end waits for it once")
+        self.assertIn(NOT_RUN_LINE, self.stop_with(r, "b2", "running")["reason"], "its exit 0 only said it went on")
+        self.assertEqual(self.stop_with(r, "b2", "completed"), {})
 
 
 if __name__ == "__main__":

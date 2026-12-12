@@ -14,7 +14,7 @@ BAR = (
     "Lengths count code lines (comments and blanks are free). "
     "Also blocked if added: a lint suppression without a reason, a swallowed error or commented-out code. "
     "In tests, only a skipped test, a broad or missing assertion, a swallowed error and a suppression stop a change. "
-    "Run the project's tests after your last code change."
+    "Run the project's tests after your last code change, in the foreground and unpiped or after `set -o pipefail`."
 )
 
 
