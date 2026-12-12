@@ -82,6 +82,16 @@ class RealTreeTest(BroomCase):
         (r / "main.go").write_text(GO_SMELLY + "\n// a note\n")  # a line far from every smell
         self.assertEqual(self.metrics(r, "main.go"), [])
 
+    @unittest.skipUnless(HAS_GO, "go or golangci-lint missing")
+    def test_a_folder_a_build_constraint_leaves_empty_hides_no_go_smell(self) -> None:
+        gen = "//go:build ignore\n\npackage main\n\nfunc main() {}\n"
+        r = self.repo({"go.mod": GO_MOD, "main.go": GO_CLEAN, "scripts/gen.go": gen})
+        (r / "main.go").write_text(GO_SMELLY)
+        (r / "scripts/gen.go").write_text(gen + "\n// regenerate\n")
+        found, notes = find_smells(r, [r / "main.go", r / "scripts/gen.go"], "HEAD")
+        self.assertEqual(sorted(s.metric for s in found if s.metric == "dead_code"), ["dead_code", "dead_code"], notes)
+        self.assertEqual([n for n in notes if "golangci-lint" in n], [])
+
     @unittest.skipUnless(shutil.which("oxlint"), "oxlint missing")
     def test_an_import_that_closes_a_ts_cycle_is_found_where_it_is_added(self) -> None:
         r = self.repo({"a.ts": "export const a = 1;\n", "b.ts": 'import { a } from "./a";\nexport const b = a;\n'})

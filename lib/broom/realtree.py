@@ -99,6 +99,23 @@ def go_modules(repo: Path, rels: List[str]) -> Dict[Path, List[Path]]:
     return modules
 
 
+BUILDABLE = "{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}"  # a package go builds
+
+
+def buildable(module: Path, pkgs: List[str], timeout: float) -> List[str]:
+    """The packages among `pkgs` (`./dir` in `module`) with a Go file the build takes, by `go list` without
+    resolving imports. golangci-lint fails on a folder whose files a build constraint such as `//go:build ignore`
+    leaves out, and then gives no finding for any package. All of `pkgs` when go can't say."""
+    exe = shutil.which("go")
+    if not exe:
+        return pkgs
+    rc, out, _ = run([exe, "list", "-e", "-find", "-f", BUILDABLE, *pkgs], module, timeout=timeout)
+    if rc != 0:
+        return pkgs
+    dirs = {Path(line).resolve() for line in out.splitlines() if line.strip()}
+    return [p for p in pkgs if (module / p).resolve() in dirs]
+
+
 def go_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> List[Found]:
     """Lint the Go modules of the files in `rels` with golangci-lint's typed linters; a spent budget adds a note."""
     exe = shutil.which("golangci-lint")  # the lint check says when it is missing
@@ -114,7 +131,9 @@ def go_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
             if not timeout:
                 notes.append(OUT_OF_TIME.format(tool="golangci-lint"))
                 break
-            pkgs = sorted({"./" + os.path.relpath(f.parent, module) for f in files})
+            pkgs = buildable(module, sorted({"./" + os.path.relpath(f.parent, module) for f in files}), timeout)
+            if not pkgs:
+                continue
             rc, out, err = run([exe, "run", "--allow-parallel-runners", "-c", str(cfg), "--output.json.path", "stdout",
                                 "--output.text.path", "stderr", "--show-stats=false", *pkgs], module,
                                timeout=timeout, env={"GOLANGCI_LINT_CACHE": str(golangci_cache(module))})
