@@ -29,6 +29,19 @@ class Raw:
     span: int = 0
 
 
+# What a note about a tool says of the smells it measures: the notes name the binary, the smells carry the label of
+# the measurer (`Raw.tool`): python (ruff and the parser), js (oxlint), go, swift, and the real-tree tools by name.
+TOOL_LABELS = {"ruff": "python", "oxlint": "js", "golangci-lint": "go", "swiftlint": "swift"}
+
+
+def measurer_of(note: str) -> str:
+    """The Raw.tool label a note of a measuring names in its first word: `timeout:go …`, `golangci-lint failed …`
+    or `go failed …`; another note gives a word no row carries."""
+    head = note.split(" ", 1)[0]
+    head = head[len("timeout:"):] if head.startswith("timeout:") else head
+    return TOOL_LABELS.get(head, head)
+
+
 class Reader:
     """Turns one tool's findings in one scratch tree into Raw rows."""
 

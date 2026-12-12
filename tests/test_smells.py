@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from support import HAS_PY, BroomCase, no_depcruise, py_function
 
@@ -287,6 +289,23 @@ class SmellTest(BroomCase):
                     found, notes = find_smells(r, [r / rel], "HEAD")
                 self.assertEqual(notes, [])
                 self.assertIn("takes 9 parameters (hard limit 8; new)", " ".join(s.text() for s in found))
+
+
+class BaseFailureTest(BroomCase):
+    @unittest.skipUnless(shutil.which("ruff") and shutil.which("ast-grep"), "ruff or ast-grep missing")
+    def test_a_tool_that_fails_on_the_base_alone_calls_none_of_its_smells_new(self) -> None:
+        """A ruff that exits 2 and prints nothing, only on the base's text: each smell it finds in the change would
+        read as new, so its rows are left out of the comparison and a note says why."""
+        body = "def f(a, b, c, d, e, f, g, h, i):\n    return a\n"
+        r = self.repo({"a.py": "# fail-ruff\n" + body, ".broom.json": '{"smells_off": ["dead_code", "duplicate_lines"]}'})
+        (r / "a.py").write_text(body + "\n\nX = 1\n")
+        fakes = {"ruff": 'if /usr/bin/grep -q -e fail-ruff -- "$@" 2>/dev/null; then echo "error: cannot read" >&2; '
+                         f'exit 2; fi\nexec {shutil.which("ruff")} "$@"'}
+        with mock.patch.dict(os.environ, {"PATH": self.fake_path(keep=("ast-grep",), fakes=fakes)["PATH"]}):
+            found, notes = find_smells(r, [r / "a.py"], "HEAD")
+        self.assertEqual([s.metric for s in found if s.metric == "params"], [], notes)
+        self.assertIn("python not compared, as it failed measuring the base: ruff failed measuring smells (exit 2): "
+                      "error: cannot read", notes)
 
 
 class GoNumberTest(BroomCase):

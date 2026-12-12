@@ -33,6 +33,7 @@ from .gitutil import ChangedLines, git, renamed, run_bytes
 from .maintained import Maintained, generated, generated_among
 from .imports import import_lines
 from .measure import SMELL_EXTS, Limits, Raw
+from .reading import measurer_of
 from .realtree import Budget, Found, find_in_real_tree
 from .rowcache import RowCache
 from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, test_level
@@ -322,6 +323,16 @@ def drop_import_growth(rows: List[Raw], now: Dict[str, str], before: Optional[Di
     return [r for r in rows if not (r.metric == "file_lines" and r.rel in steady)]
 
 
+def comparable(now: List[Raw], old_notes: List[str], notes: List[str]) -> List[Raw]:
+    """The rows of `now` a base can be compared with. A measurer that failed or ran out of time on the base alone (a
+    note of the base's measuring that the change's lacks) found nothing there, so what it finds now would all read
+    as new: its rows are left out, and a note says so."""
+    blind = {n: measurer_of(n) for n in old_notes if n not in notes}
+    blind = {n: tool for n, tool in blind.items() if any(r.tool == tool for r in now)}
+    notes += [f"{tool} not compared, as it failed measuring the base: {n}" for n, tool in blind.items()]
+    return [r for r in now if r.tool not in blind.values()]
+
+
 def with_skips(rows: Optional[List[Raw]], texts: Optional[Dict[str, str]], notes: List[str]) -> Optional[List[Raw]]:
     """`rows` and the skipped tests of the files in `texts`; None stays None, as a sweep of the whole repo has no base
     to set the rows against."""
@@ -346,13 +357,15 @@ def find_smells(repo: Path, files: List[Path], base: Optional[str],
         soft = {metric: pair[0] for metric, pair in lim.measured.items()}
         real = pool.submit(find_in_real_tree, repo, list(now_text), soft, notes, Budget(budget, off))
         now = pool.submit(rows.measure, Path(tmp) / "now", now_text, notes)
-        before = pool.submit(rows.measure, Path(tmp) / "before", old_text, []) if old_text else None
+        old_notes: List[str] = []
+        before = pool.submit(rows.measure, Path(tmp) / "before", old_text, old_notes) if old_text else None
         clones = None if "duplicate_lines" in off else pool.submit(
             find_clones, repo, base, lim.measured["duplicate_lines"][0] + 1, keep.clone_skips(), notes)
         unused = None if DEAD_CODE in off else pool.submit(dead_code, repo, keep, notes)
         unmeasured = [] if base else None  # a base with no file at it makes every row new; no base, a sweep
         old_rows = with_skips(before.result() if before else unmeasured, old_text, notes)
-        rows_now = drop_import_growth(now.result(), now_text, old_text, notes) + skip_rows(now_text, notes)
+        rows_now = comparable(drop_import_growth(now.result(), now_text, old_text, notes) + skip_rows(now_text, notes),
+                              old_notes, notes)
         found = compare(rows_now, old_rows, lim, repo, off)
         code = CodeLines(now_text, notes)
         if base:  # the old smells in what the change touches
