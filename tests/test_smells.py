@@ -297,7 +297,8 @@ class BaseFailureTest(BroomCase):
         """A ruff that exits 2 and prints nothing, only on the base's text: each smell it finds in the change would
         read as new, so its rows are left out of the comparison and a note says why."""
         body = "def f(a, b, c, d, e, f, g, h, i):\n    return a\n"
-        r = self.repo({"a.py": "# fail-ruff\n" + body, ".broom.json": '{"smells_off": ["dead_code", "duplicate_lines"]}'})
+        r = self.repo({"a.py": "# fail-ruff\n" + body,
+                       ".broom.json": '{"smells_off": ["dead_code", "duplicate_lines"]}'})
         (r / "a.py").write_text(body + "\n\nX = 1\n")
         fakes = {"ruff": 'if /usr/bin/grep -q -e fail-ruff -- "$@" 2>/dev/null; then echo "error: cannot read" >&2; '
                          f'exit 2; fi\nexec {shutil.which("ruff")} "$@"'}
@@ -324,7 +325,8 @@ class GoNumberTest(BroomCase):
         r = self.repo({"go.mod": "module example.com/m\n\ngo 1.22\n", "a.go": "package a\n",
                        "testdata/cases.txt": "x\n", ".broom.json": '{"smells_off": ["dead_code"]}'})
         (r / "a.go").write_text("package a\n\nfunc F(x int) int {\n\treturn x * 100\n}\n")
-        (r / "a_test.go").write_text('package a\n\nimport _ "embed"\n\n//go:embed testdata/cases.txt\nvar cases string\n')
+        (r / "a_test.go").write_text(
+            'package a\n\nimport _ "embed"\n\n//go:embed testdata/cases.txt\nvar cases string\n')
         found, notes = find_smells(r, [r / "a.go", r / "a_test.go"], "HEAD")
         self.assertEqual([(s.file.name, s.metric) for s in found if s.metric == "magic_numbers"],
                          [("a.go", "magic_numbers")], notes)

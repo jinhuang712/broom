@@ -79,6 +79,16 @@ class FileTest(BroomCase):
         page = lines("<script setup lang=\"ts\">", "import { f } from './test-utils';", "</script>")
         self.assertFalse(self.js_repo({"src/View.vue": page})("src/test-utils.ts"))
 
+    def test_a_script_a_workflow_or_a_package_script_runs_is_code(self) -> None:
+        step = lines("steps:", "  - uses: actions/github-script@v7", "    with:",
+                     "      script: require('./scripts/check-policy.js')(github)")
+        scripts = {"scripts/check-policy.js": importing(), "scripts/check-policy.test.js": importing("./check-policy"),
+                   "tools/release.js": importing(), "tools/release.test.js": importing("./release")}
+        self.assertTrue(self.js_repo(scripts)("scripts/check-policy.js"), "only its test imports it")
+        self.assertFalse(self.js_repo({**scripts, ".github/workflows/policy.yml": step})("scripts/check-policy.js"))
+        package = '{"name": "x", "scripts": {"release": "node tools/release.js"}}\n'
+        self.assertFalse(self.js_repo({**scripts, "tools/package.json": package})("tools/release.js"))
+
     def test_a_cycle_of_helpers_ends(self) -> None:
         is_test = self.js_repo({"src/a.ts": importing("./b"), "src/b.ts": importing("./a"),
                                 "src/c.test.ts": importing("./a")})

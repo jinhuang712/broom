@@ -15,8 +15,9 @@ already says:
 
 Every doubt is answered code, since calling public code test code hides its smells: an import whose module can't be
 resolved (a tsconfig alias, a package's own name) but whose last segment has the file's stem counts as one more
-importer, as does a Vue, Svelte, Astro, HTML or MDX file that names the stem after a slash or a quote, which has no
-tree here to read; a declaration file, and a file under a folder a framework routes by its path (`pages`, `app`,
+importer, as does a file with no tree here to read that names the stem after a slash or a quote: a Vue, Svelte,
+Astro, HTML or MDX page, or what runs a script (a CI workflow, a shell script, a Makefile, a Dockerfile, a package.json
+script); a declaration file, and a file under a folder a framework routes by its path (`pages`, `app`,
 `routes`), is code. A relative module is resolved as TypeScript does: with each TS/JS extension, then as a folder's
 `index`, and a `.js` one also as the TS file of the same stem.
 
@@ -42,7 +43,9 @@ from .toolchain import JS_EXTS, find_up
 
 JS_IMPORTS = Rules(only="^(ts|tsx|js)-import-source$")  # ts-imports.yml, js-imports.yml
 JS_GLOBS = [f"*{ext}" for ext in sorted(JS_EXTS)]
-OTHER_GLOBS = ["*.vue", "*.svelte", "*.astro", "*.html", "*.htm", "*.mdx"]  # files that import TS/JS, with no tree here
+# Files that load or run TS/JS with no syntax tree here: pages, and what runs a script (CI, shells, make, docker, npm)
+OTHER_GLOBS = ["*.vue", "*.svelte", "*.astro", "*.html", "*.htm", "*.mdx", ".github/workflows/*.yml",
+               ".github/workflows/*.yaml", "*.sh", "*Makefile", "*Dockerfile", "*package.json"]
 ENTRY_KEYS = ("main", "module", "types", "typings", "browser", "bin", "exports", "imports")
 SHIPPED = ("dependencies", "peerDependencies", "optionalDependencies")
 ROUTED = {"pages", "app", "routes"}  # folders whose files a framework serves by their path, imported by none
@@ -112,8 +115,8 @@ class ImportIndex:
             self.by_package.setdefault(package_of(spec), set()).add(importer)
 
     def naming_pages(self, terms: List[str]) -> Iterator[str]:
-        """The Vue, Svelte, Astro, HTML and MDX files whose text names one of `terms` as a file: after a slash or a
-        quote. Each such file is read once a run, and only when a file's judgement comes to them."""
+        """The files of OTHER_GLOBS whose text names one of `terms` as a file: after a slash or a quote. Each such
+        file is read once a run, and only when a file's judgement comes to them."""
         if self.pages is None:
             self.pages = [(rel, read_text(self.repo / rel)) for rel in listed(self.repo, OTHER_GLOBS)]
         marks = [lead + t for t in terms for lead in "/\"'"]
