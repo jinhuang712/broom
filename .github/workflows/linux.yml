@@ -1,8 +1,10 @@
 # The suite on Linux, which INSTALL lists as untested until this passes. It runs on a push to main, which happens at a
 # release, and by hand; the macOS runs are the author's own. The runner's own python3 is what a Linux user has. The
 # hook tests need jscpd 5, since without it every hook adds a note that it is missing; besides it only the Python-side
-# tools are installed, and a test whose tool is missing skips. The runner's Swift toolchain is left off PATH: Swift's
-# checks are made for macOS only (swift-linux-source-caller), so the Swift tests skip here.
+# tools are installed, and a test whose tool is missing skips. cargo-machete's release binary, checked against the
+# hash it was published with, runs the one test of a real cargo-machete; the runner has cargo. The runner's Swift
+# toolchain is left off PATH: Swift's checks are made for macOS only (swift-linux-source-caller), so the Swift tests
+# skip here.
 name: Linux
 
 on:
@@ -21,6 +23,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: pipx install ruff && pipx install ast-grep-cli && npm install --global jscpd@5
+      - name: cargo-machete
+        env:
+          NAME: cargo-machete-v0.10.1-x86_64-unknown-linux-musl
+          SHA256: 785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5
+        run: |
+          curl -fsSLO "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/$NAME.tar.gz"
+          echo "$SHA256  $NAME.tar.gz" | sha256sum -c -
+          tar xzf "$NAME.tar.gz"
+          sudo install -m 755 "$NAME/cargo-machete" /usr/local/bin/cargo-machete
+          cargo machete --version
       - name: Suite
         run: |
           PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -i swift | paste -sd: -)

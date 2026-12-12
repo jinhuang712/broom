@@ -58,6 +58,9 @@ class ParseTest(unittest.TestCase):
         absolute = {"crates": [{"manifest_path": "/r/crates/x/Cargo.toml", "unused": ["rand"]}]}
         self.assertIn({"project": "crates/x", "unused": ["rand"], "dev": []},
                       deps.machete_rows(self.repo, self.repo, absolute), "a manifest path may be absolute")
+        build = {"crates": [{"manifest_path": "Cargo.toml", "unused": ["log"], "unused_build": ["cc"]}]}
+        self.assertEqual(deps.machete_rows(self.repo, self.repo, build), [{"project": ".", "unused": ["cc", "log"], "dev": []}],
+                         "a build dependency nothing uses is listed apart after cargo-machete 0.10.1")
 
     def test_go_mod_tidy_s_diff_gives_the_direct_requirements_it_would_drop(self) -> None:
         rows = deps.tidy_rows(self.repo, self.repo, (FIXTURES / "go-tidy.diff").read_text())
@@ -196,6 +199,23 @@ class MissingAndFailingTest(DependencyCase):
         self.assertEqual(text.count("not measured: knip is not installed (`npm i -g knip`)"), 1)
         self.assertIn("not measured: deptry is not installed (`uv tool install deptry`)", text)
         self.assertIn("not measured: cargo-machete is not installed (`cargo install cargo-machete`)", text)
+
+    def test_a_cargo_machete_older_than_0_10_has_no_json_and_says_so(self) -> None:
+        """argh, its parser, exits 1 on a flag it doesn't know and prints the error on stderr only."""
+        r = self.repo({"Cargo.toml": CARGO})
+        old = "printf 'Unrecognized argument: --json\\nRun --help for more information.\\n' >&2\nexit 1"
+        data = self.dependencies(r, self.tools(cargo=old, **{"cargo-machete": "exit 0"}))
+        self.assertEqual([(p["tool"], p["status"], p["error"]) for p in data["projects"]],
+                         [("cargo-machete", "failed", "no JSON, which needs cargo-machete 0.10 or later: "
+                                                       "Unrecognized argument: --json")])
+
+    @unittest.skipUnless(shutil.which("cargo") and shutil.which("cargo-machete"), "cargo or cargo-machete missing")
+    def test_a_real_cargo_machete_names_the_crate_nothing_uses(self) -> None:
+        manifest = CARGO + '\n[dependencies]\nanyhow = "1"\nlog = "0.4"\n'
+        r = self.repo({"Cargo.toml": manifest, "src/lib.rs": "pub fn f() -> anyhow::Result<()> {\n    Ok(())\n}\n"})
+        data = self.dependencies(r, self.env)
+        self.assertEqual([(p["tool"], p["status"], p["project"], p["unused"]) for p in data["projects"]],
+                         [("cargo-machete", "ok", ".", ["log"])])
 
     def test_cargo_machete_needs_cargo_beside_it(self) -> None:
         r = self.repo({"Cargo.toml": CARGO})

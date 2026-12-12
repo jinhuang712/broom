@@ -34,8 +34,10 @@ Work in a worktree of this repo, commit in small steps and land by fast-forward 
 
 - `python3 tests/run.py` runs the test suite, each file in a process of its own.
   - It takes about two and a half minutes and writes nothing into your own broom data.
-  - A push to main runs it on Linux too, through `.github/workflows/linux.yml`, with only ruff, ast-grep and jscpd installed: a test whose tool is missing skips there.
+  - A push to main runs it on Linux too, through `.github/workflows/linux.yml`, with only ruff, ast-grep, jscpd and cargo-machete installed: a test whose tool is missing skips there. cargo-machete comes as its release binary, checked against its published hash, for the one test that runs it on a real crate.
   - `python3 -m unittest discover -s tests` runs the same tests one after another.
 - `bin/broom smells` must count 0 code smells, and `bin/broom sweep --all --check` must end clean.
 - `claude plugin validate .` and `agy plugin validate .` check the plugin manifests and parts.
 - `pmo check` and `pmo render --check` check the project store and generated docs.
+
+<!-- pmo-doc: 0.1.11 -->

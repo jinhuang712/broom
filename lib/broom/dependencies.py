@@ -149,12 +149,14 @@ def deptry(repo: Path, project: Path) -> List[dict]:
 
 
 def machete_rows(repo: Path, project: Path, data: object) -> List[dict]:
-    """cargo-machete's JSON: `{"crates": [{"package_name", "manifest_path", "unused": [...]}]}`, or `{}` for none."""
+    """cargo-machete's JSON: `{"crates": [{"package_name", "manifest_path", "unused": [...], "unused_build": [...]}]}`,
+    or `{}` for none. `unused` holds `[dependencies]` and `[dev-dependencies]`; the release after 0.10.1 reads build
+    scripts and lists `[build-dependencies]` apart, in `unused_build`."""
     rows = {rel(repo, project): new_row()}
     for crate in (data.get("crates") if isinstance(data, dict) else None) or []:
         if isinstance(crate, dict) and crate.get("manifest_path"):
             row = rows.setdefault(rel(repo, (project / str(crate["manifest_path"])).parent), new_row())
-            row["unused"] += [str(n) for n in crate.get("unused") or []]
+            row["unused"] += [str(n) for key in ("unused", "unused_build") for n in crate.get(key) or []]
     return finish(rows)
 
 
@@ -167,6 +169,8 @@ def cargo_machete(repo: Path, project: Path) -> List[dict]:
     rc, out, err = execute([cargo, "machete", "--json", "."], project)
     if rc not in OK_CODES:  # 2: an error while it worked, so the result is unknown
         raise Failed(first_line(out, err))
+    if not out.strip():  # it prints `{}` when nothing is unused; one older than 0.10 exits 1 on `--json`, saying why
+        raise Failed(f"no JSON, which needs cargo-machete 0.10 or later: {first_line(out, err)}")
     return machete_rows(repo, project, decode(out, out, err))
 
 
