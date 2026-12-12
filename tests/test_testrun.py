@@ -150,8 +150,8 @@ class NotedTest(TestRunCase):
 
 
 class PrefilterTest(TestRunCase):
-    """hooks/commit.sh, hooks/ran.sh and hooks/failed.sh leave before Python starts for a command that can't be a test run. The
-    scripts run with a PATH that has no python3: a call that reaches Python fails with 127."""
+    """hooks/commit.sh, hooks/ran.sh and hooks/failed.sh leave before Python starts for a command that can be neither a
+    commit nor a test run. The scripts run with a PATH that has no python3: a call that reaches Python fails with 127."""
 
     def reaches_python(self, script: str, repo: Path, command: str, separators: tuple = (",", ":")) -> bool:
         bins = self.tmp / "nopython"
@@ -174,9 +174,8 @@ class PrefilterTest(TestRunCase):
                 self.assertTrue(self.reaches_python(script, r, command), f"{script}: {command}")
             for command in ("ls -la", "echo hello", "git status", "cat README.md", "rg foo src"):
                 self.assertFalse(self.reaches_python(script, r, command), f"{script}: {command}")
-        self.assertTrue(self.reaches_python("commit.sh", r, "git commit -m x"))
-        self.assertFalse(self.reaches_python("ran.sh", r, "git commit -m x"), "a commit is no test run")
-        self.assertFalse(self.reaches_python("failed.sh", r, "git commit -m x"), "a failed commit is no test run")
+        for script in ("commit.sh", "ran.sh", "failed.sh"):
+            self.assertTrue(self.reaches_python(script, r, "git commit -m x"), f"{script}: the session notes its commits")
 
     def test_json_with_spaces_is_read_too(self) -> None:
         r = self.code_repo()

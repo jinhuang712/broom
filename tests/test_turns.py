@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import subprocess
+import uuid
 from pathlib import Path
 
 from support import BroomCase, py_function
+from test_testrun import TEST_FILE_TEXT
 
 RUNNING = [{"id": "b1", "type": "local_bash", "status": "running", "description": "the test suite"}]
 
@@ -66,6 +68,27 @@ class TurnTest(BroomCase):
         reason = self.stop(r, "n1").get("reason", "")
         self.assertNotIn("before is 120", reason, "the turn wrote no line of it, it only took it into git")
         self.assertIn("during is 120 code lines long", reason, "a file the turn wrote before tracking it is its own")
+
+    def commit_as(self, r: Path, session: str, name: str) -> None:
+        """Session `session` adds and commits `name` in one Bash command, its hooks before and after it."""
+        command = f"git add {name} && git commit -qm {name}"
+        call = {"session_id": session, "cwd": str(r), "tool_name": "Bash", "tool_input": {"command": command},
+                "tool_use_id": uuid.uuid4().hex}
+        answer = self.hook("commit", {**call, "hook_event_name": "PreToolUse"}).get("hookSpecificOutput", {})
+        self.assertNotEqual(answer.get("permissionDecision"), "deny", answer)
+        subprocess.run(command, shell=True, cwd=r, env=self.env, check=True)
+        self.hook("test-ran", {**call, "hook_event_name": "PostToolUse", "tool_response": {"stdout": ""}})
+
+    def test_another_sessions_commit_in_the_same_checkout_is_not_the_turns(self) -> None:
+        r = self.repo({"a.py": "x = 1\n", "tests/test_a.py": TEST_FILE_TEXT})
+        self.hook("prompt", {"session_id": "mine", "cwd": str(r)})
+        (r / "theirs.py").write_text("\"\"\"Theirs.\"\"\"\n\ny = 1\n")
+        self.commit_as(r, "other", "theirs.py")
+        (r / "ours.py").write_text("\"\"\"Ours.\"\"\"\n\nz = 1\n")
+        self.commit_as(r, "mine", "ours.py")
+        reason = self.stop(r, "mine").get("reason", "")
+        self.assertIn("tests_not_run  no test ran after the last change to code: ours.py", reason, "its own commit")
+        self.assertNotIn("theirs.py", reason, "the other session made that commit")
 
     def test_commits_the_turn_brought_in_are_not_its_own(self) -> None:
         r = self.repo({"a.py": "x = 1\n"})

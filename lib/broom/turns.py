@@ -18,11 +18,12 @@ from __future__ import annotations
 import re
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Set
 
 from .config import REPO_FILE
 from .gitutil import git, git_root, tree_state
 from .maintained import DEPENDENCY_DIRS
+from .owncommits import made_by_others, session_of
 from .state import load_json, save_json, session_dir
 from .toolchain import lang_of
 
@@ -65,15 +66,18 @@ def snapshot(d: Path, root: Path, now: Optional[dict] = None) -> None:
     save_json(d / SNAPSHOT, data)
 
 
-def committed_in_turn(root: Path, snap: dict, head: str) -> List[str]:
-    """The files that commits made since the snapshot added or changed. A commit the turn brought in, by a pull, a
-    reset to another branch or a landing of work done before the prompt, was committed before the snapshot and is
-    not the turn's; a merge counts only what it resolved. A snapshot with no time counts every commit."""
-    out = git(["log", "--format=%x00%ct", "--name-only", "--diff-filter=ACMR", "-c", f"{snap['head']}..{head}"], root)
+def committed_in_turn(root: Path, snap: dict, head: str, others: Set[str]) -> List[str]:
+    """The files that commits made since the snapshot added or changed, but for the commits another session made
+    (`others`). A commit the turn brought in, by a pull, a reset to another branch or a landing of work done before
+    the prompt, was committed before the snapshot and is not the turn's; a merge counts only what it resolved. A
+    snapshot with no time counts every commit."""
+    out = git(["log", "--format=%x00%H %ct", "--name-only", "--diff-filter=ACMR", "-c", f"{snap['head']}..{head}"],
+              root)
     files: List[str] = []
     for chunk in (out or "").split("\0")[1:]:
-        when, _, names = chunk.partition("\n")
-        if when.isdigit() and int(when) >= snap.get("t", 0):
+        stamp, _, names = chunk.partition("\n")
+        sha, _, when = stamp.partition(" ")
+        if when.isdigit() and int(when) >= snap.get("t", 0) and sha not in others:
             files += [n for n in names.splitlines() if n]
     return files
 
@@ -87,7 +91,7 @@ def changed_since_snapshot(d: Path, root: Path, now: dict) -> List[Path]:
         return []
     out = [root / rel for rel, stat in now["files"].items() if snap["files"].get(rel) != stat]
     if snap.get("head") and now["head"] and now["head"] != snap["head"]:
-        committed = committed_in_turn(root, snap, now["head"])
+        committed = committed_in_turn(root, snap, now["head"], made_by_others(session_of(d)))
         out += [root / n for n in committed
                 if (n == REPO_FILE or lang_of(root / n)) and not as_at_snapshot(root / n, snap["files"].get(n))]
     return [f for f in dict.fromkeys(out) if f.is_file()]

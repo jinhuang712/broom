@@ -30,6 +30,7 @@ from . import ledger
 from .config import TESTS_FAILED, TESTS_NOT_RUN, TESTS_TOOL, repo_config, setting
 from .findings import Issue
 from .gitutil import git, git_root, main_worktree
+from .owncommits import note_before, note_made
 from .passed import rel_paths, worktree_blobs
 from .state import append_line, read_lines, session_dir
 from .testcmd import piped_test_run, test_dirs
@@ -131,15 +132,24 @@ def hook_pre_bash(data: dict) -> None:
         from .commitgate import hook_commit  # the linters and the gate: only for a command that may commit
 
         denied = hook_commit(data)
+    if commits(command) and not denied:
+        note_before(data)
     dirs = [] if denied or not command else run_dirs(data, command)
     if dirs:
         note_start(data, command, dirs)
+
+
+def commits(command: str) -> bool:
+    """Whether a Bash command may make a commit; its words are read only when it may."""
+    return "git" in command and "commit" in command
 
 
 def hook_ran(data: dict) -> None:
     """PostToolUse on Bash: note a test command that exited 0 again, with the content it left, which is the content the
     tests ran on when they ran last in the command (decision 055)."""
     command = command_of(data)
+    if commits(command):
+        note_made(data)
     dirs = run_dirs(data, command) if command else []
     output = background_output(data) if dirs else None
     if output is not None:
@@ -151,6 +161,8 @@ def hook_ran(data: dict) -> None:
 def hook_failed(data: dict) -> None:
     """PostToolUseFailure on Bash: note that a test command failed, with the first line of its error (`Exit code 1`)."""
     command = command_of(data)
+    if commits(command):
+        note_made(data)  # `git commit -qm x && false` made a commit, and failed
     if command and run_dirs(data, command):
         error = str(data.get("error") or "").strip().splitlines()
         note_run(data, command, exit=(error[0] if error else "failed")[:MAX_ERROR])
