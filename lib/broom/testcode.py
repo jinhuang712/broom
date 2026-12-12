@@ -4,6 +4,8 @@ language's own rule:
 
 - Go: a package under an `internal/` folder that only test code imports. Outside `internal/` a package may be a
   library's public API, which the repo's own tests alone import; one nothing imports is unused, not test code.
+- Rust: a crate that the repo's other crates name only as a dev-dependency, and a module that only a `#[cfg(test)]`
+  `mod` item, or test code, declares (`testuse_rust.py`).
 - Swift: the files of a SwiftPM target that a test target depends on, that no product lists and that no target depends
   on but test code (`testuse_swift`).
 
@@ -21,6 +23,7 @@ from .gitutil import git
 from .reading import TOOL_TIMEOUT
 from .syntax import Rules, matches
 from .testrot import TEST_FILE
+from .testuse_rust import RustUse
 from .testuse_swift import SwiftUse
 from .toolchain import find_up
 
@@ -35,6 +38,7 @@ class TestCode:
         self.repo = repo.resolve()
         self.known: Dict[str, bool] = {}
         self.asking: Set[str] = set()  # the packages being judged, so a cycle of imports ends
+        self.rust = RustUse(self.repo, self)
         self.swift = SwiftUse(self.repo)
 
     def __call__(self, rel: str) -> bool:
@@ -45,6 +49,8 @@ class TestCode:
             return self.go_package(rel.rsplit("/", 1)[0] if "/" in rel else "")
         if rel.endswith(".swift"):
             return self.swift(rel)
+        if rel.endswith(".rs"):
+            return self.rust(rel)
         return False
 
     def go_package(self, folder: str) -> bool:

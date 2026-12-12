@@ -1,0 +1,63 @@
+# What tells Rust test code by who uses it (lib/broom/testuse_rust.py, decision test-code-by-use): the `mod` items of a
+# file, with the attributes that decide where a module's file is and whether it is built for tests alone. Read from the
+# tree, so a `mod` in a comment or a string is never taken for one. These name no smell.
+id: test-use-rust-mod-file
+language: rust
+message: a module declared by its file (`mod name;`)
+rule:
+  kind: mod_item
+  has: {field: name, pattern: $NAME}
+  not: {has: {field: body, kind: declaration_list}}
+---
+id: test-use-rust-mod-inline
+language: rust
+message: a module written out in its file (`mod name { ... }`)
+rule:
+  kind: mod_item
+  all:
+    - has: {field: name, pattern: $NAME}
+    - has: {field: body, kind: declaration_list}
+---
+# A module under `#[cfg(test)]` (or `#[cfg(all(test, ...))]`): built for tests alone. `not(test)` and `any(test, ...)`
+# are built outside tests too.
+id: test-use-rust-mod-cfg-test
+language: rust
+message: a module built for tests alone
+utils:
+  cfg-test-attribute:
+    kind: attribute_item
+    has:
+      kind: attribute
+      all:
+        - has: {kind: identifier, regex: ^cfg$}
+        - has:
+            kind: token_tree
+            any:
+              - has: {kind: identifier, regex: ^test$}
+              - has:
+                  kind: token_tree
+                  has: {kind: identifier, regex: ^test$}
+                  follows: {kind: identifier, regex: ^all$}
+rule:
+  kind: mod_item
+  follows:
+    matches: cfg-test-attribute
+    stopBy:
+      not: {any: [{kind: attribute_item}, {kind: line_comment}, {kind: block_comment}]}
+---
+# The path a `#[path = "..."]` attribute gives the module item that follows it ($PATH is the string literal).
+id: test-use-rust-mod-path
+language: rust
+message: the file a module's path attribute names
+rule:
+  any: [{kind: string_literal}, {kind: raw_string_literal}]
+  pattern: $PATH
+  inside:
+    kind: attribute
+    has: {kind: identifier, regex: ^path$}
+    inside:
+      kind: attribute_item
+      precedes:
+        kind: mod_item
+        stopBy:
+          not: {any: [{kind: attribute_item}, {kind: line_comment}, {kind: block_comment}]}
