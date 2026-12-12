@@ -5,7 +5,7 @@ language's own rule:
 - Go: a package under an `internal/` folder that only test code imports. Outside `internal/` a package may be a
   library's public API, which the repo's own tests alone import; one nothing imports is unused, not test code.
 - TS/JS: a file that only test code imports and its package.json names as no entry, or a workspace package other
-  packages name only as a dev dependency (testuse_js.py).
+  packages name only as a dev dependency and only test code imports (testuse_js.py).
 - Rust: a crate that the repo's other crates name only as a dev-dependency, and a module that only a `#[cfg(test)]`
   `mod` item, or test code, declares (`testuse_rust.py`).
 - Swift: the files of a SwiftPM target that a test target depends on, that no product lists and that no target depends
@@ -18,6 +18,7 @@ path in a comment or a string is never taken for one; git finds the files worth 
 
 from __future__ import annotations
 
+from itertools import chain
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set
 
@@ -31,6 +32,7 @@ from .testuse_swift import SwiftUse
 from .toolchain import JS_EXTS, find_up
 
 GO_IMPORTS = Rules(only="^test-use-go-import$")  # test-use.yml
+DEEPEST = 200  # the longest chain of importers judged; past it a file counts as code, within Python's stack
 INTERNAL = "internal"  # Go lets only the tree above such a folder import what is under it
 
 
@@ -41,7 +43,7 @@ class TestCode:
         self.repo = repo.resolve()
         self.known: Dict[str, bool] = {}
         self.asking: Set[str] = set()  # the packages and files being judged, so a cycle of imports ends
-        self.js = JsUse(self.repo, self)
+        self.js = JsUse(self.repo)
         self.rust = RustUse(self.repo, self)
         self.swift = SwiftUse(self.repo)
 
@@ -53,7 +55,10 @@ class TestCode:
             folder = rel.rsplit("/", 1)[0] if "/" in rel else ""
             return self.judged(f"go:{folder}", lambda: (self.go_importers(folder), []))
         if Path(rel).suffix in JS_EXTS:
-            return self.js.in_test_package(rel) or self.judged(f"js:{rel}", lambda: self.js.importers(rel))
+            pkg = self.js.dev_package(rel)
+            if pkg and self.judged(f"js-package:{pkg}", lambda: self.js.package_importers(pkg)):
+                return True
+            return self.judged(f"js:{rel}", lambda: self.js.importers(rel))
         if rel.endswith(".swift"):
             return self.swift(rel)
         if rel.endswith(".rs"):
@@ -63,13 +68,13 @@ class TestCode:
     def judged(self, key: str, importers: Callable[[], Importers]) -> bool:
         """Whether the package or file `key` names is test code: `importers` gives the files that import it and
         those that may, and at least one must import it and all must be test code. One met again in a cycle of
-        imports being judged counts as code there."""
+        imports being judged, or past `DEEPEST`, counts as code there."""
         if key not in self.known:
-            if key in self.asking:
+            if key in self.asking or len(self.asking) > DEEPEST:
                 return False
             self.asking.add(key)
             found, guessed = importers()
-            judged = bool(found) and all(self(rel) for rel in found + guessed)
+            judged = bool(found) and all(self(rel) for rel in chain(found, guessed))
             self.asking.discard(key)
             self.known[key] = judged
         return self.known[key]

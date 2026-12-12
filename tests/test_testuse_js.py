@@ -1,8 +1,8 @@
 """Test code is what only tests use (decision test-code-by-use). In TS/JS, a file that only test files import is test
 code, and so is one only such a helper imports, unless its package.json names it as an entry; a public module the
 repo's tests alone import is the risk, so every doubt is code. A workspace package other packages name only as a dev
-dependency is test code, every file of it. Sample code is a list of lines, so that none of it stands in this file as
-code of its own."""
+dependency, and only tests import, is test code, every file of it. Sample code is a list of lines, so that none of it
+stands in this file as code of its own."""
 
 from __future__ import annotations
 
@@ -38,7 +38,10 @@ class FileTest(BroomCase):
     def js_repo(self, extra: dict = None) -> TestCode:
         r = self.repo({
             "package.json": manifest(name="lib", main="./dist/lib.js", exports={".": "./dist/lib.js",
-                                                                                     "./parser": "./dist/parser.js"}),
+                                                                                     "./parser": "./dist/parser.js"},
+                                     imports={"#runtime": {"node": "./src/runtime.node.ts"}}),
+            "src/runtime.node.ts": importing(),
+            "src/c.test.ts": importing("./runtime.node"),
             "src/lib.ts": importing("./shared"),
             "src/parser.ts": importing(),
             "src/shared.ts": importing(),
@@ -64,6 +67,7 @@ class FileTest(BroomCase):
         self.assertFalse(is_test("src/shared.ts"), "lib.ts imports it too")
         self.assertFalse(is_test("src/parser.ts"), "exports names it, as the built ./dist/parser.js")
         self.assertFalse(is_test("src/lib.ts"), "main names it")
+        self.assertFalse(is_test("src/runtime.node.ts"), "imports names it, for code to import as #runtime")
         self.assertFalse(is_test("src/unused.ts"), "nothing imports it, a comment aside: unused, not test code")
 
     def test_an_alias_of_the_same_stem_in_code_is_taken_for_an_import(self) -> None:
@@ -94,8 +98,12 @@ class WorkspaceTest(BroomCase):
             "packages/tools/src/build.ts": importing(),
             "packages/app/package.json": manifest(name="app", **app_deps),
             "packages/app/src/main.ts": importing(),
-            "packages/web/package.json": manifest(name="web", devDependencies={"testkit": "workspace:*"}),
-            "packages/web/src/web.ts": importing(),
+            "packages/web/package.json": manifest(name="web", devDependencies={"testkit": "workspace:*",
+                                                                                 "ui": "workspace:*"}),
+            "packages/web/src/web.ts": importing("ui/button"),
+            "packages/web/src/web.test.ts": importing("testkit"),
+            "packages/ui/package.json": manifest(name="ui"),
+            "packages/ui/src/button.ts": importing(),
         })
         return TestCode(r)
 
@@ -105,6 +113,7 @@ class WorkspaceTest(BroomCase):
         self.assertTrue(is_test("packages/testkit/src/render.ts"))
         self.assertFalse(is_test("packages/tools/src/build.ts"), "only the root names it, as its own dev tool")
         self.assertFalse(is_test("packages/app/src/main.ts"), "no package names it")
+        self.assertFalse(is_test("packages/ui/src/button.ts"), "a dev dependency web.ts imports: bundled, not a test's")
 
     def test_a_package_one_ships_with_is_not(self) -> None:
         is_test = self.workspace({"dependencies": {"testkit": "workspace:*"}})
