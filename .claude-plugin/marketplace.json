@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "broom: autonomous code hygiene for coding agents",
-    "version": "0.33.3"
+    "version": "0.33.4"
   },
   "plugins": [
     {

@@ -1,7 +1,7 @@
 {
   "name": "broom",
   "displayName": "broom",
-  "version": "0.33.3",
+  "version": "0.33.4",
   "description": "A gate and a ruler for the coding agent: holds changes to the project's formatter, linter and type checker, measures code smells and rot, and gives a repo's numbers for a refactor.",
   "logo": "assets/broom-black.png",
   "author": {

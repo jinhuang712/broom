@@ -2,6 +2,23 @@
 
 ---
 
+## 0.33.4 — 2026-12-12
+
+---
+
+### Fixed
+
+- A finding that a piped test run proves nothing now names the part of the Bash line that pipes the tests' output, with the command it pipes into (`pytest -q | tail -5`). It named the line's first 100 characters, which in a longer line held no test command.
+
+---
+
+### Added
+
+- The plugin directory gets an icon: the black broom of `assets/broom-black.png`.
+- GitHub runs the test suite on Linux at each push to main, with the runner's own `python3` and only ruff and ast-grep installed; a test whose tool is missing skips there.
+
+---
+
 ## 0.33.3 — 2026-12-12
 
 ---
