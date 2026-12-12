@@ -32,6 +32,8 @@ ALLOWED: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("commitgate", "checked"): (RUNTIME, "a whole check's seconds, for the record"),
     ("compare", "compare"): (RUNTIME, "how long a compare took, as it is shown"),
     ("coverage", "behind"): (ORDER, "a covered file written after the report"),
+    ("coverage", "Reach.__init__"): (ORDER, "when the report was written, for Reach.knows"),
+    ("coverage", "Reach.knows"): (ORDER, "a file written after the report, which it can't speak of"),
     ("coverage", "report_path"): (ORDER, "the coverage report written last"),
     ("coverage", "section"): (ORDER, "when the report was written, for behind"),
     ("diagnose", "diagnose"): (RUNTIME, "how long a diagnosis took, as it is shown"),

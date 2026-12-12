@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .codelines import code_lines
-from .coverage import section as coverage_section
+from .coverage import Reach, section as coverage_section
 from .hotspots import repo_files
 from .gitutil import git
 from .maintained import Maintained, generated_among
@@ -129,13 +129,15 @@ def size_section(facts: List[Facts], top: int, note: Optional[str], largest: Opt
 # ---------------------------------------------------------------- tests
 
 
-def untested(facts: List[Facts]) -> Tuple[int, List[Facts]]:
-    """How many code files have a test file named for them somewhere in `facts`, as the pairing goes by file name, and
-    those that have none, the largest first. Files of a language with no such naming (CSS, Rust) are not counted."""
+def untested(facts: List[Facts], reach: Reach) -> Tuple[int, List[Facts], int]:
+    """How many code files `facts` holds, those no test covers, the largest first, and how many of them all the coverage
+    report judged. Where the report speaks of a file (`reach`), a file no test reached a line of is untested; elsewhere
+    the pairing goes by file name. Files of a language with no such naming (CSS, Rust) are not counted."""
     named = tested((f.rel, f.lang) for f in facts)
     code = [f for f in facts if needs_test(f.rel, f.lang)]
-    bare = [f for f in code if (f.lang, stem_of(f.rel)) not in named]
-    return len(code), sorted(bare, key=lambda f: (-f.lines, f.rel))
+    judged = {f.rel for f in code if reach.knows(f.rel, f.lang)}
+    bare = [f for f in code if (not reach.reached(f.rel) if f.rel in judged else (f.lang, stem_of(f.rel)) not in named)]
+    return len(code), sorted(bare, key=lambda f: (-f.lines, f.rel)), len(judged)
 
 
 def tests_section(repo: Path, facts: List[Facts], top: int, note: Optional[str]) -> dict:
@@ -148,11 +150,12 @@ def tests_section(repo: Path, facts: List[Facts], top: int, note: Optional[str])
     languages = [{"language": lang, "files": sum(f.test for f in fs), "cases": sum(f.cases for f in fs),
                   "skipped": sum(f.skipped for f in fs)} for lang, fs in sorted(groups.items())]
     skipped = {f.rel: f.skipped for f in facts if f.skipped}
-    checked, bare = untested(facts)
+    reach = Reach(repo)
+    checked, bare, judged = untested(facts, reach)
     return {"files": sum(f.test for f in facts), "with_cases": sum(1 for f in facts if f.test and f.cases),
             "cases": sum(f.cases for f in facts), "skipped": sum(skipped.values()),
             "languages": languages, "skipped_files": ranked(skipped, top),
-            "untested": {"count": len(bare), "of": checked,
+            "untested": {"count": len(bare), "of": checked, "report": reach.name, "by_report": judged,
                          "largest": [{"file": f.rel, "lines": f.lines} for f in bare[:top]]},
             "coverage": coverage_section(repo, {f.rel: f.lang for f in facts if not f.test}, top), "note": note}
 

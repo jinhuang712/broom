@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
+from .toolchain import lang_of
+
 PLACES = ("coverage.xml", "cobertura.xml", "coverage/coverage.xml", "coverage/cobertura-coverage.xml", "lcov.info",
           "coverage/lcov.info", "coverage.lcov", "coverage.out", "cover.out", "coverage.json")
 MAX_BYTES = 32 * 1024 * 1024  # a larger report is left unread: a hook must not spend its seconds on one file
@@ -166,6 +168,33 @@ def behind(repo: Path, written: float, covered: Iterable[str]) -> bool:
         except OSError:
             continue
     return False
+
+
+class Reach:
+    """Which code files a test reached, as the repo's coverage report says, for the files it can speak of: those of a
+    language it covers, written before it. A file it doesn't name was reached by no test, since a report names what
+    the run loaded. For any other file it says nothing, and the file's name is what pairs it with a test."""
+
+    def __init__(self, repo: Path) -> None:
+        report = report_path(repo)
+        self.repo = repo
+        self.lines = (lines_of(repo, report) if report else None) or {}
+        self.name = report.relative_to(repo).as_posix() if report and self.lines else None
+        self.written = report.stat().st_mtime if report and self.lines else 0.0
+        self.langs = {lang_of(Path(rel)) for rel in self.lines} - {None}
+
+    def knows(self, rel: str, lang: Optional[str]) -> bool:
+        """Whether the report speaks of the file `rel` (from the repo root) of language `lang`."""
+        if lang not in self.langs:
+            return False
+        try:
+            return (self.repo / rel).stat().st_mtime <= self.written
+        except OSError:
+            return False
+
+    def reached(self, rel: str) -> bool:
+        """Whether a test reached a line of `rel`, by the report."""
+        return self.lines.get(rel, (0, 0))[0] > 0
 
 
 def section(repo: Path, code: Dict[str, str], top: int) -> dict:

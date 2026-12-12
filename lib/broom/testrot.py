@@ -17,6 +17,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 from .clones import Clone
 from .codelines import code_lines
 from .config import SMELL_PRESENCE
+from .coverage import Reach
 from .gitutil import git
 from .maintained import Maintained, generated
 from .reading import Limits, Raw
@@ -140,8 +141,9 @@ def moved_here(text: str, lines: Iterable[int], pool: Counter) -> bool:
 def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str]],
                     gone: Callable[[], Dict[str, str]] = dict) -> List[Smell]:
     """A hint for each code file among `now` (path to text) that `old`, the same files at the base, lacks, that holds at
-    least `MIN_CODE_LINES` code lines and has no test file named for it anywhere in the repo, as the pairing goes
-    (in Rust, no test in it or beside it either). A file of code the change only moved there, out of files it kept or
+    least `MIN_CODE_LINES` code lines and that no test covers: by the coverage report, written after it, where it
+    speaks of the file; else with no test file named for it anywhere in the repo, as the pairing goes (in Rust, no
+    test in it or beside it either). A file of code the change only moved there, out of files it kept or
     deleted (`gone` gives those at the base), is none. Without a base (`old` is None) a sweep of the whole repo is no
     change adding a file, so it finds none."""
     if old is None:
@@ -159,9 +161,13 @@ def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str
     every = set(listed)
     with_tests = files_with_tests(repo, [rel for rel in added if lang_of(Path(rel)) == "rust"])
 
+    reach = Reach(repo)
+
     def untested(rel: str) -> bool:
-        """Whether the added file `rel` has no test, by its language's way of keeping tests; a Rust file whose tree
-        can't be read is not taken for one."""
+        """Whether the added file `rel` has no test: no test reached a line of it, where the coverage report speaks of
+        it, else by its language's way of keeping tests; a Rust file whose tree can't be read is not taken for one."""
+        if reach.knows(rel, lang_of(Path(rel))):
+            return not reach.reached(rel)
         if lang_of(Path(rel)) == "rust":
             return with_tests is not None and rust_untested(rel, with_tests, every)
         return (lang_of(Path(rel)), stem_of(rel)) not in named

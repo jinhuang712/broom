@@ -80,6 +80,18 @@ def coverage_lines(c: dict) -> List[str]:
                          [[r["file"], r["lines"], r["missed"], f"{r['percent']}%"] for r in c["least"]])]
 
 
+def untested_head(u: dict) -> List[str]:
+    """How the untested code files were judged: by the lines a test reached, as the coverage report says, for the files
+    it speaks of, and by file name for the rest, with how the pairing goes when it does."""
+    head = f"  {u['count']} of {u['of']} code files have no test"
+    if not u.get("by_report"):
+        return [f"{head} file by name.", *PAIRING_TEXT]
+    if u["by_report"] == u["of"]:
+        return [f"{head}: no test reached a line of them, by {u['report']}."]
+    return [f"{head}: {u['by_report']} judged by {u['report']}, by the lines a test reached, the rest by file name.",
+            *PAIRING_TEXT]
+
+
 def tests_lines(d: dict) -> List[str]:
     """The tests section: files, cases and skipped tests by language, the files with most skipped, the code files with no
     test file by name, and the coverage."""
@@ -87,7 +99,7 @@ def tests_lines(d: dict) -> List[str]:
                   [[language(r), r["files"], r["cases"], r["skipped"]] for r in d["languages"]])
     skipped = table(["most skipped", "skipped"], [[r["file"], r["count"]] for r in d["skipped_files"]])
     u = d["untested"]
-    bare = [f"  {u['count']} of {u['of']} code files have no test file by name.", *PAIRING_TEXT]
+    bare = untested_head(u)
     bare += table(["largest of them", "lines"], [[r["file"], r["lines"]] for r in u["largest"]])
     helpers = "" if d["with_cases"] == d["files"] else f" ({d['with_cases']} of them hold test cases)"
     total = [f"  {d['files']} test files{helpers}, {d['cases']} test cases, {d['skipped']} skipped"]

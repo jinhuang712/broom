@@ -12,6 +12,7 @@ from pathlib import Path
 from gitwork import GitWork
 
 from broom import checkup, coverage
+from broom.smells import find_smells
 
 CODE = "".join(f"V{i} = {i}\n" for i in range(10))  # ten lines a report can speak of
 LCOV = "TN:\nSF:{name}\nDA:1,1\nDA:2,1\nDA:3,0\nDA:4,0\nend_of_record\n"
@@ -140,6 +141,48 @@ class StatsCoverageTest(GitWork):
     def test_the_diagnosis_shows_the_coverage_with_the_tests_section(self) -> None:
         r = self.repo({"a.py": CODE, "lcov.info": lcov("a.py", 2, 6)})
         self.assertIn("coverage: 25% of 8 lines reached, by lcov.info", self.cli(r, "diagnose").stdout)
+
+
+class UntestedByReportTest(GitWork):
+    """A code file is untested when the report, written after it and covering its language, says no test reached a
+    line of it; a file the report can't speak of is paired with a test file by name."""
+
+    def fresh(self, r: Path, report: str) -> None:
+        """Write `report` as lcov.info after every file of the repo."""
+        (r / "lcov.info").write_text(report)
+        later = time.time() + 5
+        os.utime(r / "lcov.info", (later, later))
+
+    def test_stats_takes_the_report_where_it_speaks_and_the_names_elsewhere(self) -> None:
+        r = self.repo({"a.py": CODE, "b.py": CODE * 2, "c.py": CODE, "d.ts": "export const d = 1;\n",
+                       "tests/test_a.py": CODE, "tests/test_b.py": CODE})
+        self.fresh(r, lcov("a.py", 2, 8) + lcov("b.py", 0, 20) + lcov("c.py", 5, 5))
+        u = json.loads(self.cli(r, "stats", "--json").stdout)["tests"]["untested"]
+        self.assertEqual([f["file"] for f in u["largest"]], ["b.py", "d.ts"],
+                         "b.py has a test by name that never reached it; c.py has none by name and was reached")
+        self.assertEqual((u["count"], u["of"], u["report"], u["by_report"]), (2, 4, "lcov.info", 3))
+        self.assertIn("  2 of 4 code files have no test: 3 judged by lcov.info, by the lines a test reached, "
+                      "the rest by file name.", self.cli(r, "stats").stdout)
+
+    def test_a_report_older_than_a_file_leaves_that_file_to_its_name(self) -> None:
+        r = self.repo({"a.py": CODE, "tests/test_a.py": CODE})
+        self.fresh(r, lcov("a.py", 0, 10))
+        later = time.time() + 60
+        os.utime(r / "a.py", (later, later))
+        u = json.loads(self.cli(r, "stats", "--json").stdout)["tests"]["untested"]
+        self.assertEqual((u["count"], u["by_report"]), (0, 0), "a.py changed after the report: its name decides")
+
+    def test_a_new_file_a_test_reached_gets_no_nit_and_one_none_reached_does(self) -> None:
+        r = self.repo({"README.md": "x\n"})
+        body = "".join(f"N{i} = {i}\n" for i in range(40))
+        (r / "reached.py").write_text(body)
+        (r / "missed.py").write_text(body.replace("N", "M"))
+        (r / "tests").mkdir()
+        (r / "tests/test_missed.py").write_text("def test_m():\n    assert True\n")
+        self.fresh(r, lcov("reached.py", 30, 10) + lcov("missed.py", 0, 40))
+        found, _ = find_smells(r, [r / "reached.py", r / "missed.py"], "HEAD")
+        self.assertEqual([s.file.name for s in found if s.metric == "untested_file"], ["missed.py"],
+                         "the report says what a test reached, whatever the files are named")
 
 
 class CheckupCoverageTest(GitWork):
