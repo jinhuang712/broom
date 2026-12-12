@@ -300,6 +300,16 @@ class GoNumberTest(BroomCase):
         found, _ = find_smells(r, [r / "a.go"], "HEAD")
         self.assertEqual([(s.value, s.added) for s in found if s.metric == "magic_numbers"], [(1, [7])])
 
+    @unittest.skipUnless(shutil.which("golangci-lint"), "golangci-lint missing")
+    def test_a_test_that_embeds_data_leaves_the_smells_of_the_code_measured(self) -> None:
+        r = self.repo({"go.mod": "module example.com/m\n\ngo 1.22\n", "a.go": "package a\n",
+                       "testdata/cases.txt": "x\n", ".broom.json": '{"smells_off": ["dead_code"]}'})
+        (r / "a.go").write_text("package a\n\nfunc F(x int) int {\n\treturn x * 100\n}\n")
+        (r / "a_test.go").write_text('package a\n\nimport _ "embed"\n\n//go:embed testdata/cases.txt\nvar cases string\n')
+        found, notes = find_smells(r, [r / "a.go", r / "a_test.go"], "HEAD")
+        self.assertEqual([(s.file.name, s.metric) for s in found if s.metric == "magic_numbers"],
+                         [("a.go", "magic_numbers")], notes)
+
 
 class TestCallbackTest(BroomCase):
     @unittest.skipUnless(shutil.which("ast-grep"), "ast-grep missing")

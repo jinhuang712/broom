@@ -29,6 +29,7 @@ from .toolchain import CSS_EXTS, GO_EXTS, JS_EXTS, PY_EXTS, RS_EXTS, SWIFT_EXTS
 
 UNREACHABLE = 1_000_000  # a SwiftLint error level nothing reaches: broom tells hints from blocks itself
 GO_MOD = "module broomsmells\n\ngo 1.22\n"
+EMBED = "//go:embed"  # a directive that needs the files it names, which the scratch tree doesn't hold
 
 
 # ---------------------------------------------------------------- measures per language
@@ -224,6 +225,20 @@ def golangci_read(linter: str, text: str) -> Optional[Tuple[str, Optional[int], 
     return None
 
 
+def without_embeds(root: Path, rels: List[str]) -> None:
+    """Make each `//go:embed` directive of the Go files `rels` under the scratch tree `root` a plain comment. The
+    scratch tree holds the code files alone, so a pattern that names data matches nothing, and golangci-lint then
+    gives that one type error in place of the smells of every package. The variable still compiles, and every line
+    keeps its number."""
+    for rel in rels:
+        path = root / rel
+        text = path.read_text()
+        if EMBED in text:
+            lines = text.split("\n")
+            path.write_text("\n".join(line.replace(EMBED, "// go:embed", 1) if line.lstrip().startswith(EMBED)
+                                      else line for line in lines))
+
+
 def measure_go(r: Reader, rels: List[str], lim: Limits, _start: Path) -> None:
     """Measure the Go files: what broom reads from their trees (the lengths among it), then the rest with
     golangci-lint in a scratch module; without golangci-lint, a note and no more rows. A setter's boolean
@@ -234,6 +249,7 @@ def measure_go(r: Reader, rels: List[str], lim: Limits, _start: Path) -> None:
         r.notes.append("missing:golangci-lint (brew install golangci-lint)")
         return
     (r.root / "go.mod").write_text(GO_MOD)
+    without_embeds(r.root, rels)
     cfg = r.root.parent / f"{r.root.name}-golangci.yml"
     cfg.write_text(golangci_config(lim))
     env = {"GOLANGCI_LINT_CACHE": str(r.root.parent / f"{r.root.name}-gocache")}
