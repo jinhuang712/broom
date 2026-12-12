@@ -27,7 +27,7 @@ from .config import (
     DEAD_CODE, NIT, NOTED, SMELL_PRESENCE, for_tests as for_tests, moved as moved, repo_config, repo_limits, setting,
 )
 from .gate import issue_key
-from .gitutil import ChangedLines, renamed, run_bytes
+from .gitutil import ChangedLines, git, renamed, run_bytes
 from .maintained import Maintained, generated, generated_among
 from .imports import import_lines
 from .measure import SMELL_EXTS, Limits, Raw
@@ -178,6 +178,12 @@ def current_texts(repo: Path, files: List[Path], keep: Maintained) -> Dict[str, 
             out[rel] = f.read_text(errors="replace")
     made = generated_among(repo, out)
     return {rel: text for rel, text in out.items() if rel not in made}
+
+
+def deleted_texts(repo: Path, base: str) -> Dict[str, str]:
+    """The files the work tree no longer has that `base` had, as `base` held them."""
+    out = git(["diff", "--name-only", "--diff-filter=D", base], repo) or ""
+    return base_texts(repo, base, [rel for rel in out.splitlines() if rel])
 
 
 def base_texts(repo: Path, base: str, rels: List[str], was: Optional[Dict[str, str]] = None) -> Dict[str, str]:
@@ -346,7 +352,8 @@ def find_smells(repo: Path, files: List[Path], base: Optional[str],
         found += clone_smells(keep, cloned, set(now_text), base, lim)
         found += unused_smells(repo, unused.result() if unused else [], set(now_text), base)
         found += real_tree_smells(real.result(), Change(repo, base, now_text, old_text, code), lim, off)
-        found += [] if UNTESTED_FILE in off else untested_smells(repo, now_text, old_text)
+        found += [] if UNTESTED_FILE in off else untested_smells(repo, now_text, old_text,
+                                                                 lambda: deleted_texts(repo, base) if base else {})
     rows.save()
     for s in found:
         s.compared = base is not None

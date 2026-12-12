@@ -10,6 +10,7 @@ not a test that was switched off. `broom stats` and the check-up still count tho
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -70,6 +71,7 @@ PAIRING = {"py": re.compile(r"test_(.+)|(.+)_test"), "go": re.compile(r"(.+)_tes
            "js": re.compile(r"(.+)\.(?:test|spec)"), "swift": re.compile(r"(.+?)Tests?")}
 NO_TEST_NEEDED = {"__init__.py", "conftest.py"}
 MIN_CODE_LINES = 30  # a smaller file is a glue file, and a test for it would say less than the code
+MOVED_SHARE = 0.8  # a new file this share of whose code lines the change took out of other files holds moved code
 UNTESTED_FILE = "untested_file"
 
 
@@ -114,16 +116,41 @@ def rust_untested(rel: str, with_tests: Set[str], listed: Set[str]) -> bool:
     return not (beside & listed or any(f == f"tests/{stem}.rs" or f.endswith(f"/tests/{stem}.rs") for f in listed))
 
 
-def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str]]) -> List[Smell]:
+def taken_out(now: Dict[str, str], old: Dict[str, str], gone: Dict[str, str]) -> Counter:
+    """The trimmed lines the change took out of the files it kept (`old` against `now`) and of those it deleted
+    (`gone`, path to text at the base), each as many times as it went."""
+    out: Counter = Counter()
+    for rel, before in old.items():
+        if rel in now:
+            out.update(Counter(r.strip() for r in before.splitlines()) - Counter(r.strip() for r in now[rel].splitlines()))
+    for before in gone.values():
+        out.update(r.strip() for r in before.splitlines())
+    return out
+
+
+def moved_here(text: str, lines: Iterable[int], pool: Counter) -> bool:
+    """Whether at least MOVED_SHARE of the code `lines` of a new file's `text` are among the lines the change took out
+    of other files (`pool`): the code was there before, and moving it untested makes nothing less tested."""
+    rows = text.splitlines()
+    wanted = Counter(rows[n - 1].strip() for n in lines if 0 < n <= len(rows))
+    found = sum(min(count, pool[row]) for row, count in wanted.items())
+    return found >= MOVED_SHARE * sum(wanted.values())
+
+
+def untested_smells(repo: Path, now: Dict[str, str], old: Optional[Dict[str, str]],
+                    gone: Callable[[], Dict[str, str]] = dict) -> List[Smell]:
     """A hint for each code file among `now` (path to text) that `old`, the same files at the base, lacks, that holds at
     least `MIN_CODE_LINES` code lines and has no test file named for it anywhere in the repo, as the pairing goes
-    (in Rust, no test in it or beside it either). Without a base (`old` is None) a sweep of the whole repo is no change
-    adding a file, so it finds none."""
+    (in Rust, no test in it or beside it either). A file of code the change only moved there, out of files it kept or
+    deleted (`gone` gives those at the base), is none. Without a base (`old` is None) a sweep of the whole repo is no
+    change adding a file, so it finds none."""
     if old is None:
         return []
     new = {rel: text for rel, text in now.items() if rel not in old
            and (needs_test(rel, lang_of(Path(rel))) or lang_of(Path(rel)) == "rust")}
-    added = [rel for rel, lines in code_lines(new, []).items() if len(lines) >= MIN_CODE_LINES]
+    sized = {rel: lines for rel, lines in code_lines(new, []).items() if len(lines) >= MIN_CODE_LINES}
+    pool = taken_out(now, old, gone()) if sized else Counter()
+    added = [rel for rel, lines in sized.items() if not moved_here(new[rel], lines, pool)]
     if not added:
         return []
     listed = (git(["ls-files", "--cached", "--others", "--exclude-standard"], repo) or "").splitlines()

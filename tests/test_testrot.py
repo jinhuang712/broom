@@ -124,9 +124,9 @@ class SkippedTestTest(SkipCase):
         self.assertIn("skipped or disabled test(s)", smells[0]["text"])
 
 
-def lines_of_code(n: int, name: str = "X") -> str:
-    """A Python file of `n` non-blank lines."""
-    return "".join(f"{name}{i} = {i}\n" for i in range(n))
+def lines_of_code(n: int, name: str = "X", start: int = 0) -> str:
+    """A Python file of `n` non-blank lines, `<name><i> = <i>` for i from `start` on."""
+    return "".join(f"{name}{i} = {i}\n" for i in range(start, start + n))
 
 
 class UntestedFileTest(BroomCase):
@@ -142,6 +142,22 @@ class UntestedFileTest(BroomCase):
 
     def test_it_is_a_note_and_an_occurrence_smell(self) -> None:
         self.assertEqual(SMELL_PRESENCE["untested_file"], "nit")
+
+    def test_a_new_file_of_code_moved_out_of_a_file_the_change_kept_is_none(self) -> None:
+        self.assertEqual(self.added({"part.py": lines_of_code(40, "v", 40), "big.py": lines_of_code(40, "v")},
+                                    {"big.py": lines_of_code(80, "v")}), [], "the code was there, untested by name, before")
+
+    def test_a_new_file_of_code_moved_out_of_a_file_the_change_deleted_is_none(self) -> None:
+        r = self.repo({"README.md": "x\n", "old.py": lines_of_code(80, "v")})
+        (r / "old.py").unlink()
+        (r / "a.py").write_text(lines_of_code(40, "v"))
+        (r / "b.py").write_text(lines_of_code(40, "v", 40))
+        found, _ = find_smells(r, [r / "a.py", r / "b.py"], "HEAD")
+        self.assertEqual([s.file.name for s in found if s.metric == "untested_file"], [])
+
+    def test_new_code_beside_a_file_that_lost_other_lines_is_still_untested(self) -> None:
+        self.assertEqual(self.added({"fresh.py": lines_of_code(40, "w"), "big.py": lines_of_code(40, "v")},
+                                    {"big.py": lines_of_code(80, "v")}), [("untested_file", [1])])
 
     def test_a_code_file_of_30_lines_added_with_no_test_beside_it_is_found(self) -> None:
         self.assertEqual(self.added({"pkg/fresh.py": lines_of_code(30)}), [("untested_file", [1])])
