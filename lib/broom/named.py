@@ -17,7 +17,6 @@ from typing import List, Set
 
 from .codelines import BATCH
 from .embeds import CODE, relative
-from .gitutil import git
 from .maintained import Maintained
 from .reading import TOOL_TIMEOUT
 from .syntax import Rules, matches
@@ -31,13 +30,10 @@ MARKS = tuple(ext + q for ext in CODE for q in QUOTES)
 
 def naming_files(repo: Path, keep: Maintained, skip_dirs: List[str]) -> List[str]:
     """The code files of the repo outside tests and `skip_dirs`, relative to it, whose text holds a quoted name of a
-    code file. git lists them, so what .gitignore leaves out is left out, as jscpd does."""
-    listing = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *(f"*{e}" for e in CODE)],
-                  repo)
-    skip = set(skip_dirs)
+    code file."""
     out = []
-    for rel in (listing or "").split("\0"):
-        if not rel or not keep(rel) or TEST_FILE.search(rel) or skip & set(rel.split("/")[:-1]):
+    for rel in keep.listed([f"*{e}" for e in CODE], skip_dirs):
+        if TEST_FILE.search(rel):
             continue
         try:
             text = (repo / rel).read_text(errors="replace")

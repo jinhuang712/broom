@@ -94,6 +94,13 @@ class Maintained:
             self.skipped.add(where)
         return self(rel)
 
+    def listed(self, patterns: List[str], skip_dirs: List[str]) -> List[str]:
+        """The maintained files of the repo that one of the git `patterns` matches, relative to it, outside a folder
+        named in `skip_dirs`. git lists them, so what .gitignore leaves out is left out, as jscpd does."""
+        out = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns], self.repo)
+        skip = set(skip_dirs)
+        return [rel for rel in (out or "").split("\0") if rel and self(rel) and not skip & set(rel.split("/")[:-1])]
+
     def dead_code_skips(self) -> List[str]:
         """Directory names jscpd leaves out when it looks for dead code; it skips what .gitignore does on its own.
         An output-like name stays in where git tracks files under it, and generated code stays in: what it uses is

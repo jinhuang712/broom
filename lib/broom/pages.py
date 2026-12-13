@@ -17,7 +17,6 @@ from typing import List, Optional, Set
 from urllib.parse import urlsplit
 
 from .embeds import CODE, relative
-from .gitutil import git
 from .maintained import Maintained
 
 PAGES = ("*.html", "*.htm")
@@ -62,14 +61,10 @@ def script_file(repo: Path, page: Path, src: str) -> Optional[Path]:
 
 def page_scripts(repo: Path, keep: Maintained, skip_dirs: List[str]) -> List[str]:
     """The files of the repo, relative to it, that an HTML page outside `skip_dirs` loads and jscpd reads: JavaScript
-    and TypeScript. git lists the pages, so what .gitignore leaves out is left out, as jscpd does."""
-    listing = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *PAGES], repo)
-    skip = set(skip_dirs)
+    and TypeScript."""
     root = repo.resolve()
     found: Set[str] = set()
-    for rel in (listing or "").split("\0"):
-        if not rel or not keep(rel) or skip & set(rel.split("/")[:-1]):
-            continue
+    for rel in keep.listed(list(PAGES), skip_dirs):
         try:
             text = (root / rel).read_text(errors="replace")
         except OSError:
