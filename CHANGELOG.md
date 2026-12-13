@@ -2,6 +2,41 @@
 
 ---
 
+## 0.34.0 — 2026-12-13
+
+The ruler reads right: a hand count on an upstream Go and TypeScript repo now agrees with every number this release touched.
+
+---
+
+### Added
+
+- `broom sweep --commit REV` checks one commit as its own tree held it, against its parent, report only. The scan skill maps "the last commit" and "commit abc123" to it; it ran `--base abc123~1`, which also covered every later commit and the uncommitted work.
+
+---
+
+### Changed
+
+- Test code is told by who uses it, by each language's own rule, as well as by its name: a Go `internal/` package only test code imports; a TS/JS file only tests import that no package.json entry names, and a dev-only workspace package only test code imports; a Rust crate only dev-dependencies name and a module declared only under `#[cfg(test)]`; a SwiftPM target only test targets depend on. A script that a CI workflow, a shell script, a Makefile, a Dockerfile or a package.json script runs is code.
+- `untested_file` and `broom stats` follow the repo's coverage report where it speaks of a file: a file no test reached a line of is untested, and one a test reached is tested. Elsewhere code and tests still pair by file name.
+- A function a change touched is told its parameters, nesting and complexity in every language, not only its length outside Python, and a Go type its size with its methods.
+- TS/JS `missing_docs` asks a doc comment of an exported type, interface or enum, a public method of an exported class, and a declaration that an export clause names.
+- Swift's checks are made and tested on macOS only; INSTALL says so, and Linux CI runs without Swift.
+
+---
+
+### Fixed
+
+- A Go test that embeds data with `//go:embed` no longer hides a whole repo's Go smells. The scratch tree lacked the data, so golangci-lint stopped at a type error; on an upstream repo, Go parameter, complexity and nesting smells went from 0 to 171.
+- A Go folder that no build takes, such as one under `//go:build ignore`, no longer fails the real-tree lint of its whole module.
+- A measurer that failed on the base checkout alone no longer makes old smells read as new: its smells are not compared, and a note says so.
+- A tool that fails without a word no longer reads as an empty report: a ruff that exits 2, a golangci-lint that exits 3 or 7, a swiftlint that aborts or a crate clippy can't build leaves a note, and compare leaves that tool's kinds out.
+- cargo-machete's unused build-dependencies are read, and a cargo-machete older than 0.10 reads as a failure that names 0.10, not as no unused crates.
+- A file no longer reads as dead code when an HTML page loads it, other code names it by path in a string, a bundler config names it as an entry (through a helper of its own or without its extension) or a tsconfig names it one by one; nor does what such a file imports. On the upstream repo, dead files went from 6, all wrong, to 0.
+- A new file of code that a change moved word for word out of other files no longer gets an `untested_file` nit.
+- Linux CI installs jscpd, which the hook tests need, and takes the runner's Swift off PATH.
+
+---
+
 ## 0.33.4 — 2026-12-12
 
 ---

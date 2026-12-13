@@ -2,7 +2,7 @@
   "name": "broom",
   "displayName": "broom",
   "description": "A gate and a ruler for the coding agent: holds the agent's changes to the project's formatter, linter and type checker, measures code smells and rot, and gives a repo's numbers for a refactor.",
-  "version": "0.33.4",
+  "version": "0.34.0",
   "author": {
     "name": "Jin Huang",
     "url": "https://github.com/jinhuang712"
