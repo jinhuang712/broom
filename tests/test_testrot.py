@@ -59,10 +59,19 @@ class SkippedTestTest(SkipCase):
             "js describe.skip": ("src/a.spec.js", "x;", ["describe.skip('a', () => {});"], [2]),
             "go t.Skip": ("svc/a_test.go", "package a", ["func TestA(t *testing.T) {", '\tt.Skip("later")', "}"], [3]),
             "rust ignore": ("src/lib.rs", "fn f() {}", ["#[test]", "#[ignore]", "fn a() {}"], [3]),
+        }
+        self.assert_skips(forms)
+
+    @unittest.skipUnless(shutil.which("swiftc"), "swiftc missing: Swift's tree is read by it")
+    def test_swifts_own_forms_count(self) -> None:
+        self.assert_skips({
             "swift XCTSkip": ("Tests/AT.swift", "import XCTest",
                               ["func testA() throws {", '    throw XCTSkip("later")', "}"], [3]),
             "swift disabled": ("Tests/AT.swift", "import XCTest", ['@Test(.disabled("later")) func a() {}'], [2]),
-        }
+        })
+
+    def assert_skips(self, forms: Dict[str, Tuple[str, str, List[str], List[int]]]) -> None:
+        """Each form, added to a file of one line, is a skipped test on the lines given."""
         for name, (rel, head, rows, lines) in forms.items():
             with self.subTest(name):
                 self.assertEqual(self.changed(rel, text(head), text(head, *rows)), [("skipped_test", lines)])

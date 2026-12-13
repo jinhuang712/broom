@@ -15,7 +15,9 @@ from broom import ledger, waivers
 from test_ledger import LedgerCase, lines
 
 # Written in two pieces: this file would otherwise hold suppressions itself.
-NOQA = "# no" + "qa: E501"
+NOQA = "# no" + "qa: F401"
+# A line the suppression holds a finding back on, so a ruff that reports an unused one (RUF100) finds nothing.
+SUPPRESSED = f"import os  {NOQA}"
 TYPE_IGNORE = "# type" + ": ignore[assignment]"
 
 
@@ -90,7 +92,7 @@ class SuppressionTest(LedgerCase):
     @unittest.skipUnless(HAS_PY, "ruff missing")
     def test_a_suppression_the_change_adds_is_recorded_and_one_it_didnt_add_is_not(self) -> None:
         r = self.repo({"a.py": "x = 1\n"})
-        (r / "a.py").write_text(f"x = 1  {NOQA}\n")
+        (r / "a.py").write_text(f"{SUPPRESSED}\n")
         self.sh(r, "git", "add", "a.py")
         self.assertEqual(self.denied(self.commit(r, "git commit -m x")), "", "a waiver blocks nothing")
         (waiver,) = self.waived()
@@ -99,7 +101,7 @@ class SuppressionTest(LedgerCase):
         self.assertEqual(self.stop(r)["systemMessage"], "broom saw 1 self-waiver this turn: suppression in a.py")
         self.assertEqual(self.stop(r), {}, "said once")
         self.sh(r, "git", "commit", "-qm", "x")
-        (r / "a.py").write_text(f"x = 1  {NOQA}\ny = 2\n")  # the old line is no change of this commit
+        (r / "a.py").write_text(f"{SUPPRESSED}\ny = 2\n")  # the old line is no change of this commit
         self.sh(r, "git", "add", "a.py")
         self.assertEqual(self.denied(self.commit(r, "git commit -m y")), "")
         self.assertEqual(len(self.waived()), 1)
@@ -107,12 +109,12 @@ class SuppressionTest(LedgerCase):
     @unittest.skipUnless(HAS_PY, "ruff missing")
     def test_the_same_waiver_seen_again_in_the_turn_counts_once(self) -> None:
         r = self.repo({"a.py": "x = 1\n"})
-        (r / "a.py").write_text(f"x = 1  {NOQA}\n" + py_function("huge", 120))  # blocked, so checked again
+        (r / "a.py").write_text(f"{SUPPRESSED}\n" + py_function("huge", 120))  # blocked, so checked again
         self.sh(r, "git", "add", "a.py")
         for _ in range(3):
             self.assertTrue(self.denied(self.commit(r, "git commit -m x")))
         self.assertEqual(len(self.waived("suppression")), 1)
-        (r / "a.py").write_text(f"x = 1  {NOQA}\ny = 2  {NOQA}\n" + py_function("huge", 120))
+        (r / "a.py").write_text(f"{SUPPRESSED}\nimport sys  {NOQA}\n" + py_function("huge", 120))
         self.sh(r, "git", "add", "a.py")
         self.assertTrue(self.denied(self.commit(r, "git commit -m x")))
         self.assertEqual(len(self.waived("suppression")), 2, "another line is another waiver")

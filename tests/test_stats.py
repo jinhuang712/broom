@@ -98,6 +98,8 @@ class TestCountTest(StatsCase):
                               "func TestTwo(t *testing.T) {}", "", "func helper() {}"),
         "src/lib.rs": text("fn f() {}", "", "#[cfg(test)]", "mod tests {", "    #[test]", "    fn one() {}", "",
                            "    #[test]", "    #[ignore]", "    fn two() {}", "}"),
+    }
+    SWIFT = {
         "Tests/FooTests.swift": text(
             "import XCTest", "", "final class FooTests: XCTestCase {", "    func testOne() throws {",
             "        try XCTSkipIf(true)", "    }", "", "    func testTwo() {}", "}", "", "@Test func three() {}", "",
@@ -107,15 +109,21 @@ class TestCountTest(StatsCase):
     def test_cases_and_skipped_tests_by_each_languages_own_form(self) -> None:
         t = self.report(self.repo(self.FILES))["tests"]
         self.assertEqual([(r["language"], r["files"], r["cases"], r["skipped"]) for r in t["languages"]],
-                         [("go", 1, 2, 1), ("js", 1, 5, 3), ("py", 1, 4, 4), ("rust", 0, 2, 1), ("swift", 1, 4, 2)])
-        self.assertEqual((t["files"], t["cases"], t["skipped"]), (4, 17, 11))
+                         [("go", 1, 2, 1), ("js", 1, 5, 3), ("py", 1, 4, 4), ("rust", 0, 2, 1)])
+        self.assertEqual((t["files"], t["cases"], t["skipped"]), (3, 13, 9))
         self.assertEqual(t["skipped_files"][:2], [{"file": "tests/test_a.py", "count": 4},
                                                   {"file": "src/b.test.ts", "count": 3}])
 
     def test_skipped_tests_are_a_number_in_rot_too(self) -> None:
         d = self.report(self.repo(self.FILES), top=1)
-        self.assertEqual(d["rot"]["skipped_tests"], 11)
+        self.assertEqual(d["rot"]["skipped_tests"], 9)
         self.assertEqual(len(d["tests"]["skipped_files"]), 1)
+
+    @unittest.skipUnless(shutil.which("swiftc"), "swiftc missing: Swift's tree is read by it")
+    def test_swift_cases_and_skipped_tests_are_read_from_its_tree(self) -> None:
+        t = self.report(self.repo(self.SWIFT))["tests"]
+        self.assertEqual([(r["language"], r["files"], r["cases"], r["skipped"]) for r in t["languages"]],
+                         [("swift", 1, 4, 2)])
 
     def test_code_files_with_no_test_file_by_name(self) -> None:
         r = self.repo({
