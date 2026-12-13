@@ -3,8 +3,8 @@
 # hook tests need jscpd 5, since without it every hook adds a note that it is missing; besides it only the Python-side
 # tools are installed, and a test whose tool is missing skips. cargo-machete's release binary, checked against the
 # hash it was published with, runs the one test of a real cargo-machete; the runner has cargo. The runner's Swift
-# toolchain is left off PATH: Swift's checks are made for macOS only (swift-linux-source-caller), so the Swift tests
-# skip here.
+# toolchain is taken off PATH, its links in /usr/local/bin as well as its own folders: Swift's checks are made for
+# macOS only (swift-linux-source-caller), so the Swift tests skip here.
 name: Linux
 
 on:
@@ -35,6 +35,9 @@ jobs:
           cargo machete --version
       - name: Suite
         run: |
+          for f in /usr/local/bin/*; do
+            case "$(readlink -f "$f")" in *swift*) sudo rm "$f" ;; esac
+          done
           PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -i swift | paste -sd: -)
           export PATH
           if command -v swift; then echo "swift is still on PATH"; exit 1; fi
