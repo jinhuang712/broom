@@ -20,6 +20,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from .findings import Issue
 from .fixes import fix_lines
 from .change import Change
+from .buildentries import build_entries
 from .clones import Clone, Unused, find_clones, find_unused
 from .codelines import CodeLines, code_lines
 from .embeds import embedded
@@ -256,10 +257,11 @@ def unused_smells(repo: Path, unused: List[Unused], scope: set, base: Optional[s
 
 
 def dead_code(repo: Path, keep: Maintained, notes: List[str]) -> List[Unused]:
-    """The dead code jscpd finds in the repo, where a file a Go or Rust program embeds, an HTML page loads or other
-    code names by path is an entry point: what loads it uses it, and it uses what it imports."""
+    """The dead code jscpd finds in the repo, where a file a Go or Rust program embeds, an HTML page loads, a build
+    config names or other code names by path is an entry point: what loads it uses it, and it uses what it imports."""
     skips = keep.dead_code_skips()
     entries = embedded(repo, keep, skips, notes) + page_scripts(repo, keep, skips)
+    entries += build_entries(repo, keep, skips, notes)
     return find_unused(repo, skips, notes, entries + named_in_code(repo, keep, skips, notes))
 
 

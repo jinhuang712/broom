@@ -1,0 +1,30 @@
+# A string in a bundler config (lib/broom/buildentries.py): a path the config's own code completes, such as
+# `'panel.tsx'` that a helper joins to `./src/`, or `'./bridge.main'` that the bundler's resolver ends with `.ts`. An
+# import's own path is left out, as in named-paths.yml, since jscpd follows imports itself. These name no smell.
+id: config-path-js
+language: JavaScript
+rule:
+  kind: string_fragment
+  pattern: $PATH
+  not:
+    any:
+      - inside: { kind: string, inside: { any: [kind: import_statement, kind: export_statement], field: source } }
+      - inside:
+          kind: string
+          inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^(require|import)$' } }
+---
+id: config-path-ts
+language: TypeScript
+rule:
+  kind: string_fragment
+  pattern: $PATH
+  not:
+    any:
+      - inside: { kind: string, inside: { any: [kind: import_statement, kind: export_statement], field: source } }
+      - inside:
+          kind: string
+          inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^(require|import)$' } }
