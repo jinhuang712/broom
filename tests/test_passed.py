@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import BroomCase
+from support import HAS_PY, BroomCase
 
 from broom import commitgate, passed
 from broom.state import load_json
@@ -58,9 +58,26 @@ class PassedTests(BroomCase):
         self.check(blocking=[elsewhere])
         self.assertEqual(self.check(blocking=[elsewhere]), [["a.py", "b.py", "c.py"]])
 
-    def test_a_timeout_records_nothing(self) -> None:
-        self.check(notes=["timeout:ruff in /x"])
-        self.assertEqual(self.check(notes=["timeout:ruff in /x"]), [["a.py", "b.py", "c.py"]])
+    def test_a_tool_that_gave_no_verdict_records_nothing(self) -> None:
+        for note in ("timeout:ruff in /x", "failed:ruff failed in /x: no", "missing:ruff (brew install ruff)"):
+            self.check(notes=[note])
+            self.assertEqual(self.check(notes=[note]), [["a.py", "b.py", "c.py"]], note)
+
+    def test_a_note_on_an_optional_tool_keeps_nothing_from_being_recorded(self) -> None:
+        self.check(notes=["optional:oxlint-tsgolint is missing"])
+        self.assertEqual(self.check(), [])
+
+    @unittest.skipUnless(HAS_PY, "ruff missing")
+    def test_a_tool_installed_later_checks_the_content_that_went_through_without_it(self) -> None:
+        r = self.repo({"a.py": "x = 1\n", ".broom.json": '{"smells": "off", "format_on": "off"}'})
+        (r / "a.py").write_text("import os\nx = 1\n")
+        self.sh(r, "git", "add", "a.py")
+        self.env = self.fake_path()
+        without = self.commit(r, "git commit -m x")
+        self.assertEqual(self.denied(without), "", "a missing tool never blocks")
+        self.assertIn("broom skipped: ruff", self.noted(without))
+        self.env = self.fake_path(keep=("ruff",))
+        self.assertIn("F401", self.denied(self.commit(r, "git commit -m x")))
 
     def test_clean_content_is_not_checked_again(self) -> None:
         self.check()

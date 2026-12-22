@@ -2,8 +2,8 @@
 
 A turn that edits and then commits used to check the same files at the commit and again at the turn's end, and
 git's pre-commit hook would check them a third time. Content counts as passed only when nothing stopped it and
-nothing hinted, and no check timed out, so a skip never hides what a check would have said. A record stays until
-what decided it changes: the content, broom's version or the repo's .broom.json. The records are kept in the repo's
+nothing hinted, and no tool ran out of time, was missing or failed, so a skip never hides what a check would have
+said, and a tool installed later checks what went through without it. A record stays until what decided it changes: the content, broom's version or the repo's .broom.json. The records are kept in the repo's
 folder (repodata), by worktree root; the file holds the newest MAX_ENTRIES records and drops the oldest first.
 """
 

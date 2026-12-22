@@ -126,10 +126,11 @@ def collapsed_line(known: int) -> List[str]:
 
 def record_passed(files: List[Path], blocking: List[Issue], told: List[Smell], notes: List[str]) -> None:
     """Record each file nothing stopped and nothing noted, so one file with a finding doesn't make the rest run
-    again at the next try. A tool that ran out of time or failed, or a finding outside these files (a type error in a file they affect),
-    records nothing: what it kept from finishing may concern any of them."""
+    again at the next try. A tool that gave no verdict (it ran out of time, is missing or failed), or a finding
+    outside these files (a type error in a file they affect), records nothing: what it kept from finishing may concern
+    any of them (design missing-tool-never-blocks)."""
     mine = {f.resolve() for f in files}
-    if any(n.startswith(("timeout:", "failed:")) for n in notes) or any(i.file.resolve() not in mine for i in blocking):
+    if any(n.startswith(ledger.SKIP_PREFIXES) for n in notes) or any(i.file.resolve() not in mine for i in blocking):
         return
     found = {i.file.resolve() for i in blocking} | {s.file.resolve() for s in told}
     for repo, group in by_repo(files).items():
