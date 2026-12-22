@@ -388,8 +388,9 @@ def rel(f: Path, root: Path) -> str:
 
 
 def note_text(n: str) -> str:
-    """The message part of a note: the text after "timeout:", "missing:" or "optional:", or the note itself."""
-    return n.split(":", 1)[1] if n.startswith(("timeout:", "missing:", OPTIONAL_NOTE)) else n
+    """The message part of a note: the text after "timeout:", "missing:", "failed:" or "optional:", or the note
+    itself."""
+    return n.split(":", 1)[1] if n.startswith((*ledger.SKIP_PREFIXES, OPTIONAL_NOTE)) else n
 
 
 def setup_hint(notes: List[str]) -> str:
@@ -465,7 +466,7 @@ def render(head: str, issues: List[Issue], notes: List[str], files: Set[Path], w
 
 def new_notes(state: Path, notes: List[str], home: Path) -> List[str]:
     """Notes not shown before in this session, so a missing tool is mentioned once, not every time. Each fresh
-    timeout or missing-tool note goes in the ledger, with `home`, the directory the hook ran in. A note about an
+    note of a tool that ran out of time, is missing or failed goes in the ledger, with `home`, the directory the hook ran in. A note about an
     optional tool is never shown by a hook: nothing nags for a tool the user didn't ask for, and `broom diagnose` and
     `broom doctor` say it."""
     fresh: List[str] = []

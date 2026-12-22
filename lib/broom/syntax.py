@@ -95,7 +95,7 @@ def matches(root: Path, rels: List[str], notes: List[str], timeout: float, rules
         except (ValueError, TypeError, AttributeError):
             continue
     if rc not in (0, 1) and not found:
-        notes.append(f"failed:ast-grep: {(err or out).strip()[:120]}")
+        notes.append(f"failed:ast-grep failed: {(err or out).strip()[:120]}")
     return found
 
 

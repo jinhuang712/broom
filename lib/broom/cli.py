@@ -18,7 +18,7 @@ from .config import DEAD_CODE, SETTINGS, SMELL_LIMITS, SMELL_PRESENCE, excluded,
 from .fmt import format_files
 from .gate import (
     accept_allowed, accept_blocked, baseline_keys, baseline_remove, baseline_under, changed_code, display, issue_key,
-    render, select,
+    note_text, render, select,
 )
 from .gitcmd import staged
 from .hookmain import EVENTS, run_hook
@@ -318,7 +318,7 @@ def known_prune(entries: Dict[str, dict], spent: Set[str], roots: List[Path]) ->
     if notes:
         say("broom: a check that left a note can't tell, so the known issues it covers stay:")
         for n in sorted(set(notes)):
-            say(f"note: {n}")
+            say(f"note: {note_text(n)}")
     return 0
 
 

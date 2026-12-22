@@ -142,12 +142,12 @@ def go_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
                 continue
             why = failed_run(rc, out, err, FINISHED)
             if why:
-                notes.append(f"golangci-lint failed measuring smells in {module} ({why.replace(': ', '): ', 1)}")
+                notes.append(f"failed:golangci-lint failed measuring smells in {module} ({why.replace(': ', '): ', 1)}")
                 continue
             try:
                 issues = (json.loads(out) if out.strip() else {}).get("Issues") or []
             except ValueError:
-                notes.append(f"golangci-lint failed measuring smells in {module}: {failure(out, err)}")
+                notes.append(f"failed:golangci-lint failed measuring smells in {module}: {failure(out, err)}")
                 continue
             found += go_issues(repo, module, issues)
     return found
@@ -241,12 +241,12 @@ def js_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
         return []
     why = failed_run(rc, out, err, FINISHED)
     if why:
-        notes.append(f"oxlint failed measuring import cycles and deprecated calls ({why.replace(': ', '): ', 1)}")
+        notes.append(f"failed:oxlint failed measuring import cycles and deprecated calls ({why.replace(': ', '): ', 1)}")
         return []
     try:
         diagnostics = (json.loads(out) if out.strip() else {}).get("diagnostics") or []
     except ValueError:
-        notes.append(f"oxlint failed measuring import cycles and deprecated calls: {out.strip()[:120]}")
+        notes.append(f"failed:oxlint failed measuring import cycles and deprecated calls: {out.strip()[:120]}")
         return []
     return [row for row in (js_row(repo, d) for d in diagnostics) if row]
 
@@ -358,7 +358,7 @@ def rust_found(repo: Path, rels: List[str], soft: Dict[str, int], notes: List[st
             continue
         why = clippy_failure(rc, out, err)
         if why:
-            notes.append(f"cargo clippy failed measuring smells in {crate} ({why.replace(': ', '): ', 1)}")
+            notes.append(f"failed:cargo clippy failed measuring smells in {crate} ({why.replace(': ', '): ', 1)}")
             continue
         found += rust_messages(repo, crate, out, soft)
     return found

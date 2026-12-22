@@ -77,6 +77,6 @@ git hands its hook `GIT_DIR` in a linked worktree, and a `GIT_WORK_TREE` of `.` 
 <a id="spec-commit-check-checked-once"></a>
 ## Checked once
 
-Content that passed is recorded by git's blob id, broom's version and the repo's `.broom.json`, with no expiry, and the newest 20,000 records are kept. Claude's own commit isn't checked by both hooks, nor again at the turn's end. Only content that passed with no hint, no block and no timeout is recorded, file by file.
+Content that passed is recorded by git's blob id, broom's version and the repo's `.broom.json`, with no expiry, and the newest 20,000 records are kept. Claude's own commit isn't checked by both hooks, nor again at the turn's end. Only content that passed with no hint, no block and no tool that ran out of time or failed is recorded, file by file.
 
 <!-- pmo-doc: 0.2.3 -->

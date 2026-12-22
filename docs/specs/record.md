@@ -33,7 +33,7 @@ Each repo's ledger is `ledger.jsonl` in its `.broom/`, one JSON object per line.
 - **ask**: A question about a blocked finding was put to the user. It is no outcome, and the finding stays open.
 - **hint**: A smell was told without a block: a nit, which is a slight smell, a test's shape, or an old smell in the code the change touches, which the line marks with `old`. The event keeps its older name.
 - **waiver**: A change loosened the bar, with its kind.
-- **skip**: A tool didn't run, with the timeout or missing-tool note.
+- **skip**: A tool gave no verdict, with the note that says it ran out of time, is missing or failed.
 - **time**: The seconds one tool took in a hook.
 - **run**: The seconds a whole check of a commit or a turn's end took, once it ran a tool: lint, types and smells. Content that passed before runs no tool and writes none.
 - **error**: A hook failed and let the action through. The line is in the record of the repo that the host called the hook for.
@@ -65,7 +65,7 @@ A finding is fixed when a block of the same repo or of the same turn held it, no
 Four things keep a gone finding open instead:
 
 - Its file is not among the files this check covered, as when the next commit takes other files.
-- A timeout or missing-tool note covers the tool that found it.
+- A note says that the tool that found it ran out of time, is missing or failed.
 - Another finding with the same file, tool and rule is new: the old one changed its key and is still there.
   - A function cut from 120 lines to 110 is such a case.
 - The same run saw a looser `.broom.json`, which may only have hidden it.

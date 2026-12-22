@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from .findings import Findings, Issue, failure, resolve_in, targets
+from .findings import FINISHED, Findings, Issue, failed_run, failure, resolve_in, targets
 from .gitutil import run
 from .state import DATA_ROOT, DEFAULTS, keep_newest, short_hash
 from .toolchain import GOLANGCI_CFG, find_up
@@ -48,10 +48,9 @@ def _golangci(module: Path, files: List[Path], stop: Path, *, whole: bool) -> Fi
     if rc is None:
         return [], [f"timeout:golangci-lint in {module}"]
     issues = golangci_issues(module, out)
-    notes = []
-    if rc not in (0, 1) and not issues:
-        notes.append(f"golangci-lint failed in {module}: {failure(out, err)}")
-    return issues, notes
+    if failed_run(rc, out, err, FINISHED) and not issues:
+        return [], [f"failed:golangci-lint failed in {module}: {failure(out, err)}"]
+    return issues, []
 
 
 def golangci_issues(module: Path, out: str) -> List[Issue]:
@@ -78,15 +77,21 @@ def _vet(module: Path, files: List[Path]) -> Findings:
     rc, out, err = run([go, "vet", "./..."], module, timeout=150)
     if rc is None:
         return [], [f"timeout:go vet in {module}"]
+    errors = [m for m in map(VET_TYPE_ERROR.match, (err + out).splitlines()) if m]
+    if rc != 0 and not errors and not go_loads(go, module):
+        return [], [f"failed:go vet failed in {module}: {failure(out, err)}"]
     issues = []
-    for row in (err + out).splitlines():
-        m = VET_TYPE_ERROR.match(row)
-        if m:
-            f = resolve_in(module, m["file"])
-            if f.parent not in edited_dirs:
-                issues.append(Issue("go vet", module, f, int(m["line"]), int(m["col"]), "typecheck", m["msg"],
-                                    hard=True))
+    for m in errors:
+        f = resolve_in(module, m["file"])
+        if f.parent not in edited_dirs:
+            issues.append(Issue("go vet", module, f, int(m["line"]), int(m["col"]), "typecheck", m["msg"], hard=True))
     return issues, []
+
+
+def go_loads(go: str, module: Path) -> bool:
+    """Whether go can load every package of the module. Where it can't (a broken go.mod, a dependency that isn't
+    there), `go vet` checks none and exits as it does on a finding of its own, in words that read the same."""
+    return run([go, "list", "-deps", "./..."], module, timeout=60)[0] == 0
 
 
 def check_go(module: Path, files: List[Path], stop: Path, *, whole: bool = False) -> Findings:
@@ -119,14 +124,18 @@ def clippy_issues(crate: Path, out: str, workspace: Optional[Path], stop: Path) 
 
 
 def check_rust(crate: Path, stop: Path) -> Findings:
-    """Run cargo clippy over a Rust crate and return its issues; a missing cargo or a timeout is only a note."""
+    """Run cargo clippy over a Rust crate and return its issues; a missing cargo, a timeout, or a run that failed with
+    no compile error to show for it, as when cargo can't fetch a dependency, is only a note."""
     cargo = shutil.which("cargo")
     if not cargo:
         return [], ["missing:cargo"]
-    rc, out, _ = run([cargo, "clippy", "--message-format=json", "--quiet"], crate, timeout=120)
+    rc, out, err = run([cargo, "clippy", "--message-format=json", "--quiet"], crate, timeout=120)
     if rc is None:
         return [], [f"timeout:cargo clippy in {crate} (a cold build?)"]
-    return clippy_issues(crate, out, find_up(crate.parent, ["Cargo.toml"], stop), stop), []
+    issues = clippy_issues(crate, out, find_up(crate.parent, ["Cargo.toml"], stop), stop)
+    if rc != 0 and not any(i.hard for i in issues):
+        return issues, [f"failed:cargo clippy failed in {crate}: {failure(out, err)}"]
+    return issues, []
 
 
 def ruff_issues(root: Path, out: str) -> List[Issue]:
@@ -153,7 +162,9 @@ def check_python(root: Path, files: List[Path], *, whole: bool = False, timeout:
     if rc is None:
         return [], [f"timeout:ruff in {root}"]
     issues = ruff_issues(root, out)
-    return issues, ([f"ruff failed in {root}: {failure(out, err)}"] if rc not in (0, 1) and not issues else [])
+    if failed_run(rc, out, err, FINISHED) and not issues:
+        return [], [f"failed:ruff failed in {root}: {failure(out, err)}"]
+    return issues, []
 
 
 # ---------------------------------------------------------------- Swift
@@ -198,7 +209,7 @@ def check_swiftlint(cfg_dir: Path, files: List[Path], *, defaults: bool, whole: 
     try:
         results = json.loads(out)
     except ValueError:
-        return [], [f"swiftlint failed in {cfg_dir}: {failure(out, err)}"]
+        return [], [f"failed:swiftlint failed in {cfg_dir}: {failure(out, err)}"]
     issues = []
     for r in results if isinstance(results, list) else []:
         issues.append(Issue("swiftlint", cfg_dir, Path(r.get("file") or "").resolve(), int(r.get("line") or 0),
@@ -256,5 +267,5 @@ def check_swift_build(package: Path) -> Findings:
     if rc is None:
         return [], [*notes, f"timeout:swift build in {package} (a cold build?)"]
     if rc != 0 and not issues:  # dependency resolution, the manifest's toolchain, a link step: not a line of code
-        notes.append(f"swift build failed in {package}: {failure(out, err)}")
+        notes.append(f"failed:swift build failed in {package}: {failure(out, err)}")
     return issues, notes

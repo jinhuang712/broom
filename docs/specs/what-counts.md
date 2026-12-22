@@ -37,6 +37,6 @@ A smell that stands in code no change touches never blocks, so it is accepted an
 <a id="spec-what-counts-notes"></a>
 ## Notes
 
-A missing tool, a timeout and a fallback each make a note. A note is shown once per session, so a missing tool is mentioned once and not at every check.
+A missing tool, a timeout, a failure and a fallback each make a note. A tool failed when its run ends with an error and no finding explains it. A note is shown once per session, so a missing tool is mentioned once and not at every check.
 
-<!-- pmo-doc: 0.1.11 -->
+<!-- pmo-doc: 0.2.3 -->

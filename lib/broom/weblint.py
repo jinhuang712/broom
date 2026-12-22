@@ -45,7 +45,7 @@ def run_oxlint(cmd: List[str], cfg_dir: Path, timeout: float) -> Findings:
     try:
         diags = json.loads(out).get("diagnostics", [])
     except ValueError:
-        return [], [f"oxlint failed in {cfg_dir}: {failure(out, err)}"]
+        return [], [f"failed:oxlint failed in {cfg_dir}: {failure(out, err)}"]
     issues = []
     for d in diags:
         span = ((d.get("labels") or [{}])[0].get("span") or {})
@@ -78,7 +78,7 @@ def check_eslint(cfg_dir: Path, files: List[Path], stop: Path, *, whole: bool = 
     try:
         results = json.loads(out)
     except ValueError:
-        return [], [f"eslint failed in {cfg_dir}: {failure(out, err)}"]
+        return [], [f"failed:eslint failed in {cfg_dir}: {failure(out, err)}"]
     issues = []
     for r in results:
         for m in r.get("messages", []):
@@ -88,18 +88,20 @@ def check_eslint(cfg_dir: Path, files: List[Path], stop: Path, *, whole: bool = 
 
 
 def check_biome(cfg_dir: Path, files: List[Path], stop: Path, *, whole: bool = False) -> Findings:
-    """Run the project's biome lint over `files` from `cfg_dir`; a missing biome, or a timeout, is only a note."""
+    """Run the project's biome lint over `files` from `cfg_dir`; a missing biome, a timeout, or a run with no report,
+    as with a config it can't read, is only a note."""
     exe = resolve_bin("biome", cfg_dir, stop)
     if not exe:
         return [], [f"missing:biome in {cfg_dir} (install the project's dependencies)"]
     rc, out, err = run([exe, "lint", "--reporter=json", *targets(files, whole=whole)], cfg_dir, timeout=90)
     if rc is None:
         return [], [f"timeout:biome in {cfg_dir}"]
-    start = out.find("{")
+    if "No files were processed" in out + err:  # the project's config excludes all of them
+        return [], []
     try:
-        diags = json.loads(out[start:]).get("diagnostics", []) if start >= 0 else []
+        diags = json.loads(out[max(out.find("{"), 0):]).get("diagnostics", [])
     except ValueError:
-        return [], [f"biome failed in {cfg_dir}: {failure(out, err)}"]
+        return [], [f"failed:biome failed in {cfg_dir}: {failure(out, err)}"]
     issues = []
     for d in diags:
         loc = d.get("location") or {}
@@ -132,7 +134,8 @@ def ts_projects(tsconfig: Path) -> List[Path]:
 
 
 def check_tsc(config: Path, stop: Path) -> Findings:
-    """Type-check the tsconfig project at `config` with tsc, without emitting; no tsc, or a timeout, is a note."""
+    """Type-check the tsconfig project at `config` with tsc, without emitting; no tsc, a timeout, or a run that failed
+    with no error of tsc's own, as when Node runs out of memory, is a note."""
     project = config.parent
     exe = resolve_bin("tsc", project, stop)
     if not exe:
@@ -142,8 +145,10 @@ def check_tsc(config: Path, stop: Path) -> Findings:
                        timeout=150)
     if rc is None:
         return [], [f"timeout:tsc in {project}"]
-    issues = []
-    for row in (out + err).splitlines():
+    issues, rows = [], (out + err).splitlines()
+    if rc != 0 and not any(TSC_ROW.match(row) or TSC_GLOBAL.match(row) for row in rows):
+        return [], [f"failed:tsc failed in {project}: {failure(out, err)}"]
+    for row in rows:
         m = TSC_ROW.match(row)
         g = TSC_GLOBAL.match(row) if not m else None
         if m and m["rule"] not in TSC_REFERENCE_CODES:
@@ -223,6 +228,6 @@ def check_stylelint(cfg_dir: Path, files: List[Path], stop: Path, *, defaults: b
         return [], notes + [f"timeout:stylelint in {cfg_dir}"]
     results = _stylelint_report(out, err)
     if results is None:
-        return [], notes + [f"stylelint failed in {cfg_dir}: {failure(out, err)}"]
+        return [], notes + [f"failed:stylelint failed in {cfg_dir}: {failure(out, err)}"]
     issues, found = _stylelint_findings(results, cfg_dir)
     return issues, list(dict.fromkeys(notes + found))

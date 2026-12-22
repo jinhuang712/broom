@@ -143,7 +143,7 @@ def js_folder_cycles(repo: Path, rels: List[str], notes: List[str], timeout: Cal
             break
         modules, why = run_depcruise(root, exe, left)
         if why:
-            notes.append(f"timeout:dependency-cruiser in {root}" if why == "timeout" else f"dependency-cruiser {why}")
+            notes.append(f"timeout:dependency-cruiser in {root}" if why == "timeout" else f"failed:dependency-cruiser {why}")
             continue
         prefix = root.relative_to(repo).as_posix()
         out += package_cycles(repo, "" if prefix == "." else prefix + "/", group, modules, notes)

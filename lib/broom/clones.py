@@ -63,7 +63,7 @@ def run_jscpd(repo: Path, args: List[str], report: str, skip_dirs: List[str], no
         try:
             return json.loads((Path(out) / report).read_text())
         except (OSError, ValueError):
-            notes.append(failure_note(err))
+            notes.append(f"failed:{failure_note(err)}")
             return None
 
 

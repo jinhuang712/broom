@@ -35,10 +35,10 @@ TOOL_LABELS = {"ruff": "python", "oxlint": "js", "golangci-lint": "go", "swiftli
 
 
 def measurer_of(note: str) -> str:
-    """The Raw.tool label a note of a measuring names in its first word: `timeout:go …`, `golangci-lint failed …`
-    or `go failed …`; another note gives a word no row carries."""
+    """The Raw.tool label a note of a measuring names in its first word: `timeout:go …`, `failed:golangci-lint …`
+    or `failed:go …`; another note gives a word no row carries."""
     head = note.split(" ", 1)[0]
-    head = head[len("timeout:"):] if head.startswith("timeout:") else head
+    head = head.split(":", 1)[1] if head.startswith(("timeout:", "failed:")) else head
     return TOOL_LABELS.get(head, head)
 
 
@@ -75,12 +75,12 @@ class Reader:
             return empty
         why = failed_run(rc, out, err, ok)
         if why:
-            self.notes.append(f"{binary or self.tool} failed measuring smells ({why.replace(': ', '): ', 1)}")
+            self.notes.append(f"failed:{binary or self.tool} failed measuring smells ({why.replace(': ', '): ', 1)}")
             return empty
         try:
             return json.loads(out) if out.strip() else empty
         except ValueError:
-            self.notes.append(f"{self.tool} failed measuring smells: {out.strip()[:120]}")
+            self.notes.append(f"failed:{self.tool} failed measuring smells: {out.strip()[:120]}")
             return empty
 
     def add(self, rel: str, line: int, metric: str, value: Optional[int], name: Optional[str] = None) -> Optional[Raw]:

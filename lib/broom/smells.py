@@ -29,7 +29,7 @@ from .pages import page_scripts
 from .config import (
     DEAD_CODE, NIT, NOTED, SMELL_PRESENCE, for_tests as for_tests, moved as moved, repo_config, repo_limits, setting,
 )
-from .gate import issue_key
+from .gate import issue_key, note_text
 from .gitutil import ChangedLines, git, renamed, run_bytes
 from .maintained import Maintained, generated, generated_among
 from .imports import import_lines
@@ -331,7 +331,7 @@ def comparable(now: List[Raw], old_notes: List[str], notes: List[str]) -> List[R
     as new: its rows are left out, and a note says so."""
     blind = {n: measurer_of(n) for n in old_notes if n not in notes}
     blind = {n: tool for n, tool in blind.items() if any(r.tool == tool for r in now)}
-    notes += [f"{tool} not compared, as it failed measuring the base: {n}" for n, tool in blind.items()]
+    notes += [f"{tool} not compared, as it failed measuring the base: {note_text(n)}" for n, tool in blind.items()]
     return [r for r in now if r.tool not in blind.values()]
 
 

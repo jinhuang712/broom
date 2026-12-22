@@ -309,6 +309,7 @@ def summary(repo: Path) -> Optional[dict]:
             "test_severe": tally["test_severe"], "known": tally["known"],
             "open_severe": by_level([s for s in kept if s.weighs()])[0], "hotspots": [f["file"] for f in hot[:FILES_IN_NOTE]],
             "partial": any(n.startswith("timeout:") for n in notes),  # the time ran out: the counts are a floor
+            "failed": any(n.startswith("failed:") for n in notes),  # a floor too, but a scan again would fail again
             "counts": smell_counts(repo, found, notes)}
     save_json(scan_cache(repo, repodata.made_at(repo)), data)
     return data
@@ -323,7 +324,7 @@ def session_note(repo: Path, data: Optional[dict]) -> Optional[str]:
     dismissed = data["severe"] <= load_json(repodata.at(repo) / repodata.DISMISSED, {}).get(repodata.tree_name(repo), -1)
     if dismissed or not data.get("open_severe", data["severe"]):
         return None
-    floor = "at least " if data.get("partial") else ""  # a scan that ran out of time counted only what it reached
+    floor = "at least " if data.get("partial") or data.get("failed") else ""  # what went unmeasured went uncounted
     known, tests = known_part(data.get("known") or 0), data.get("test_severe") or 0
     more = f", and {tests} more in the shape of its tests" if tests else ""
     return (f"broom found {floor}{data['severe']} code smell(s) past the hard limit in this repo{more} ({data['total']} in all"

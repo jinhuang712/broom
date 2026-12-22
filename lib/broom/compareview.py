@@ -55,7 +55,7 @@ def not_comparable_lines(data: dict) -> List[str]:
 
 def note_lines(data: dict) -> List[str]:
     """The notes of the two measurings, one line each."""
-    return [f"note: {n}" if not n.startswith("missing:") else f"note: missing tool {note_text(n)}"
+    return [f"note: {'missing tool ' if n.startswith('missing:') else ''}{note_text(n)}"
             for n in data["notes"]]
 
 

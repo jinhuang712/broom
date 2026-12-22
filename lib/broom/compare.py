@@ -216,5 +216,5 @@ def compare(repo: Path, rev: str, top: int) -> dict:
     return {"repo": str(repo), "base": rev, "base_commit": sha, "summary": summary, "kinds": kind_rows(before, after),
             **changes(before, after, moved), "hotspots": hotspot_moves(before, after, churn, moved, top),
             "not_comparable": {"tools": sorted(skip), "kinds": skipped},
-            "notes": notes_after + [f"at {rev}: {n}" for n in notes_before if n not in notes_after],
+            "notes": notes_after + [f"at {rev}: {n.removeprefix('failed:')}" for n in notes_before if n not in notes_after],
             "quote": quote(rev, summary, skipped), "seconds": round(time.monotonic() - started, 1)}

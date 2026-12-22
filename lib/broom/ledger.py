@@ -52,7 +52,7 @@ ACCEPTED_HERE = "accepted-here.jsonl"  # in a turn's directory: findings accepte
 TURN_NOTES = (THROUGH, WAIVED, ASKED, ACCEPTED_HERE)
 SHOWN_GROUPS = 5
 LOUD_ACCEPTS = 3  # findings a turn accepts on its own before the user's line opens loudly
-SKIP_PREFIXES = ("timeout:", "missing:")
+SKIP_PREFIXES = ("timeout:", "missing:", "failed:")  # how a note starts that says a tool gave no verdict
 OUTCOME_EVENTS = ("block", "fix", "pass")  # the lines that tell where a finding stands
 
 
@@ -281,7 +281,8 @@ def group(entry: dict) -> Tuple[object, object, object]:
 
 
 def skipped(notes: List[str], home: Path) -> None:
-    """The timeout and missing-tool notes not shown before in this session; `home` is where the hook ran."""
+    """The notes of tools that ran out of time, are missing or failed, not shown before in this session; `home` is
+    where the hook ran."""
     repo = repo_of(home)
     write([line("skip", repo, tool=note_tool(n), note=n) for n in dict.fromkeys(notes) if n.startswith(SKIP_PREFIXES)])
 
@@ -336,8 +337,8 @@ TOOLS_OF_RULE = {"duplicate_lines": ("jscpd",), "dead_code": ("jscpd",), "folder
 
 
 def note_tool(note: str) -> str:
-    """The tool a `timeout:` or `missing:` note is about: its first word after the prefix, or dependency-cruiser when
-    the note names it."""
+    """The tool a `timeout:`, `missing:` or `failed:` note is about: its first word after the prefix, or
+    dependency-cruiser when the note names it."""
     text = note.split(":", 1)[1]
     first = re.split(r"[\s:]", text)[0]
     return "dependency-cruiser" if first == "the" and "dependency-cruiser" in text else first
@@ -356,7 +357,7 @@ def names_of(entry: dict) -> Tuple[str, ...]:
 
 
 def covers(note: str, entry: dict) -> bool:
-    """Whether a timeout or missing-tool note is about the tool that found `entry`."""
+    """Whether the note of a tool that gave no verdict is about the tool that found `entry`."""
     text = note.split(":", 1)[1].lower()
     return any(re.search(r"\b" + re.escape(name), text) for name in names_of(entry))
 
