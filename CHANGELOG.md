@@ -2,6 +2,31 @@
 
 ---
 
+## 0.34.1 — 2026-12-22
+
+broom sets off no refactor, and it neither hides a problem nor plays one down. Several ways to get a commit past it without a word are closed.
+
+---
+
+### Changed
+
+- An old smell in the code a change touches no longer stops the commit or the turn's end. It is told at its true level, against the limit it is past, and whether to clean it up is the user's to decide. A function past the hard limit was told as a hint before. What a change adds or makes worse stops as before.
+- A smell in how a test reads is told at its true level and stops nothing. It was called a nit whatever its size. The counts of a repo with long tests go up, and the reports say how many are a test's shape; the hotspots still leave them out. `broom smells --json` and the summary of `broom diagnose --json` have `test_severe` and `test_hints`.
+- A commit whose files or directory only the shell can tell (`$(...)`, `xargs`, braces, a loop) says what wasn't checked and how to have it checked.
+- Content checked while a tool is missing is no longer recorded as passed, so a tool installed later checks it. Where a tool stays missing, the same content is checked at the commit and again at the turn's end.
+
+---
+
+### Fixed
+
+- A commit goes through the check however its `git add` is written. Of 25 ways to write the two, 16 went through unchecked and unsaid: a wildcard, quoted or not, `~`, `-f` on an ignored file, `bash -c`, `if ...; then`, `cd "$(git rev-parse --show-toplevel)"` and the like. A path that `:!` leaves out of the commit no longer stops it.
+- A tool that fails is no longer taken for one that found nothing. What it had found before was written as fixed, and the content was recorded as passed. clippy, biome, tsc and `go vet` said nothing of the failure either.
+- A glob such as `src/**/gen/**` in `.broom.json` works: it was cut as if it held a comment, so its exclude covered nothing. The same reader reads tsconfig.json and package.json.
+- A hook that fails is on record in the repo it was called for, not in the one it ran in.
+- `broom compare` no longer shows a file that stopped being a hotspot as empty.
+
+---
+
 ## 0.34.0 — 2026-12-13
 
 The ruler reads right: a hand count on an upstream Go and TypeScript repo now agrees with every number this release touched.
