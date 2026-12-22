@@ -36,7 +36,7 @@ Each repo's ledger is `ledger.jsonl` in its `.broom/`, one JSON object per line.
 - **skip**: A tool didn't run, with the timeout or missing-tool note.
 - **time**: The seconds one tool took in a hook.
 - **run**: The seconds a whole check of a commit or a turn's end took, once it ran a tool: lint, types and smells. Content that passed before runs no tool and writes none.
-- **error**: A hook failed and let the action through.
+- **error**: A hook failed and let the action through. The line is in the record of the repo that the host called the hook for.
 
 A pass says how it went through, in 2 ways:
 

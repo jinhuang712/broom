@@ -114,6 +114,23 @@ class StateTests(BroomCase):
         self.assertNotIn("old0", names)
         self.assertIn("toolu_1", names)
 
+    def test_a_comment_is_dropped_and_what_a_string_holds_stays(self) -> None:
+        for text, data in (
+                ('{"exclude": ["src/**/gen/**"]}', {"exclude": ["src/**/gen/**"]}),
+                ('{"exclude": ["a/*", "b/*.py", "*/c"]}', {"exclude": ["a/*", "b/*.py", "*/c"]}),
+                ('{"a": "http://x/y", // a "note"\n "b": 1}', {"a": "http://x/y", "b": 1}),
+                ('// first\n{"a": 1, /* two\n lines */ "b": [1, 2,], // last\n}', {"a": 1, "b": [1, 2]}),
+                ('{"a": "x,}", "b": "say \\"//no\\" ,]"}', {"a": "x,}", "b": 'say "//no" ,]'}),
+                ('{"a": 1}//end', {"a": 1}), ("[1]", {}), ('{"a": ', {})):
+            self.assertEqual(state.parse_jsonc(text), data, text)
+
+    def test_a_glob_with_two_stars_in_the_exclude_leaves_its_files_out(self) -> None:
+        bad = "import os\n"
+        r = self.repo({"src/a/gen/b.py": bad, "src/c.py": bad, ".broom.json": '{"exclude": ["src/**/gen/**"]}'})
+        out = self.cli(r, "sweep", "--all", "--check").stdout
+        self.assertIn("src/c.py", out)
+        self.assertNotIn("gen/b.py", out)
+
 
 if __name__ == "__main__":
     unittest.main()

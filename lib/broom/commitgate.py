@@ -241,13 +241,13 @@ def commit_plans(ops: List[GitOp]) -> List[CommitPlan]:
     """What each commit in a Bash command takes, the commits `--no-verify` or `--dry-run` skip left out."""
     plans = []
     for idx, op in enumerate(ops):
-        spec = parse_commit(op) if op.kind == "commit" else None
+        spec = parse_commit(op) if op.kind == "commit" and not op.lost else None
         if spec is None or spec.no_verify or spec.dry_run:
             continue
         plan = plan_commit(spec, [a for a in ops[:idx] if a.kind == "add"])
         if plan is not None:
             plan.files = {f for f in plan.files if not excluded(f)}
-            plans += [plan] if plan.files else []
+            plans += [plan] if plan.files or plan.unread else []
     return plans
 
 
@@ -266,6 +266,17 @@ def format_commit(plan: CommitPlan) -> List[str]:
         context.append("broom left partially staged files unformatted: "
                        + ", ".join(sorted(p.name for p in plan.partial)))
     return context
+
+
+def unread_note(seen: int) -> str:
+    """What Claude is told of a commit that takes files broom can't name, of which it checked the `seen` it can."""
+    return (f"broom: can't tell every file this commit takes, since only the shell knows what `$(...)`, `xargs`, braces "
+            f"or a loop hand to git. It checked {seen or 'none'} of them. To have the whole commit checked, stage the "
+            "files in one command and commit in the next.")
+
+
+LOST_NOTE = ("broom: can't tell which repo this commit runs in, since only the shell knows the directory, so it checked "
+             "nothing. To have it checked, commit with the directory written out.")
 
 
 def answer(denials: List[str], context: List[str], sd: Optional[Path] = None) -> None:
@@ -288,7 +299,8 @@ def hook_commit(data: dict) -> bool:
     sd = session_dir(data.get("session_id") or "cli")
     ledger.waived(waivers.no_verify_waivers(ops, (data.get("tool_input") or {}).get("command") or ""), sd)
     denials: List[str] = []
-    context: List[str] = []
+    lost = any(op.kind == "commit" and op.lost for op in ops) and setting("check_on", git_root(cwd)) != "off"
+    context = [LOST_NOTE] if lost else []
     plans = commit_plans(ops)
     state = load_commits(plan.repo for plan in plans)
     for plan in plans:
@@ -296,6 +308,8 @@ def hook_commit(data: dict) -> bool:
             context += format_commit(plan)
         if setting("check_on", plan.repo) == "off" or installed(plan.repo):
             continue  # with git's hook here, the check is its: it sees what the commit really takes
+        if plan.unread:
+            context.append(unread_note(len(plan.files)))
         denial, more = gate_files(plan.repo, list(plan.files), sd, cwd, state)
         context += more
         denials += [denial] if denial else []

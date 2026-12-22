@@ -23,10 +23,13 @@ command call ─▶ commit/maytest prefilter ─▶ mentions git and commit? ─
 
 1. The hook sees every Bash call. A shell prefilter leaves unless the input mentions both `git` and `commit`, or the command holds a word a test run could hold, since the same hook notes a test run for the turn's end.
 2. `bin/broom` reads the command and leaves unless it could commit.
-   - It follows 6 things: `cd` · `git -C` · variables the command sets · `-a` · `--no-verify` · a `git add` in the same command.
+   - It follows 8 things: `cd` · `git -C` · variables the command sets · `-a` · `--no-verify` · a `git add` in the same command · a script given to a shell (`bash -c`) · what stands in a `$(...)`. The top of the repo (`$(git rev-parse --show-toplevel)`) is filled in.
    - The body of a heredoc is left out before the command is read, so a message's words are no flags and its apostrophe is no quote.
    - A redirection such as `2>&1` or `> file` is no path of the commit.
 3. It works out the files the commit takes. The hook runs before the command, so for `git add . && git commit` it predicts what that add will stage.
+   - The words are filled in as the shell does: its own wildcards and `~`, and nothing that a quote keeps from it.
+   - git matches the paths, so its wildcards, `:!` and `:/` mean what they mean to git, and `-f` takes the ignored files it names.
+   - What only the shell can tell stays open: another `$(...)`, `xargs`, braces, a loop's variable. The files that are known are checked, and Claude is told that the rest wasn't and how to have it checked. So it is when the directory of the commit is open.
 
 A commit with `--no-verify` or `--dry-run` is not checked.
 

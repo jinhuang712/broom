@@ -301,10 +301,11 @@ def ran(repos: Iterable[Path], took: float) -> None:
     write([line("run", repo_of(r), seconds=round(took, 2)) for r in repos])
 
 
-def errored(error: Exception) -> None:
-    """A hook failed: this runs in its last-resort handler, so whatever goes wrong here stays here."""
+def errored(error: Exception, home: object = None) -> None:
+    """A hook failed, on the directory `home` that the host named, or else where it runs. This runs in its last-resort
+    handler, so whatever goes wrong here stays here."""
     try:
-        write([line("error", repo_of(Path.cwd()), note=f"{type(error).__name__}: {error}"[:200])])
+        write([line("error", repo_of(Path(str(home)) if home else Path.cwd()), note=f"{type(error).__name__}: {error}"[:200])])
     except (OSError, ValueError, TypeError):
         pass
 

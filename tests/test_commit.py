@@ -13,7 +13,7 @@ from support import (
     GO_UTIL, HAS_GO, HAS_TS, ROOT, TS_BAD, TS_MAIN, BroomCase, py_function,
 )
 
-from broom.gitcmd import GitOp, parse, parse_commit
+from broom.gitcmd import GitOp, Unread, parse, parse_commit
 
 NO_DOCS = '{"smells_off": ["missing_docs"]}'  # these tests are about formatting and old lint, not doc comments
 
@@ -39,7 +39,10 @@ class CommitTest(BroomCase):
         self.assertEqual([o.kind for o in parse(tabbed, self.tmp)], ["add", "commit", "add"])
         self.assertEqual([o.kind for o in parse("cat <<< 'x' && git commit -m x", self.tmp)], ["commit"])
         endless = "git add -A && git commit -F - <<EOF\nit's never closed"
-        self.assertEqual([o.kind for o in parse(endless, self.tmp)], ["commit"], "unreadable: the commit alone")
+        add, commit = parse(endless, self.tmp)
+        self.assertEqual((add.kind, commit.kind), ("add", "commit"))
+        self.assertIsInstance(add.args[0], Unread, "unreadable: what the add stages is left open")
+        self.assertEqual([o.kind for o in parse("git commit -F - <<EOF\nit's open", self.tmp)], ["commit"])
 
     def test_a_commit_whose_message_is_a_here_document_with_an_apostrophe_is_checked(self) -> None:
         r = self.repo({"a.py": "x = 1\n"})

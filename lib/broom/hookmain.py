@@ -89,7 +89,7 @@ def run_hook(event: str) -> int:
         handler(event)(data)
     except Exception as e:  # noqa: BLE001 - a broken check must never trap Claude or block its edits
         warn(f"broom hook {event}: {e}")
-        ledger.errored(e)
+        ledger.errored(e, data.get("cwd"))
     return 0
 
 

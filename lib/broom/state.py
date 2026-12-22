@@ -117,12 +117,17 @@ def warn(text: str) -> None:
     sys.stderr.flush()
 
 
+JSON_STRING = r'"(?:\\.|[^"\\])*"'
+JSONC_COMMENT = re.compile(rf"({JSON_STRING})|/\*.*?\*/|//[^\n]*", re.S)
+JSONC_LAST_COMMA = re.compile(rf"({JSON_STRING})|,(?=\s*[}}\]])", re.S)
+
+
 def parse_jsonc(text: str) -> dict:
-    """The JSON object in `text`, which may hold comments and trailing commas; {} when it isn't one."""
+    """The JSON object in `text`, which may hold comments and trailing commas; {} when it isn't one. A string is taken
+    whole, so a glob such as `src/**/gen/**` in one is no comment."""
     try:
-        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-        text = re.sub(r'^\s*//.*$|(?<=[,{\[\s])//[^"\n]*$', "", text, flags=re.M)
-        text = re.sub(r",(\s*[}\]])", r"\1", text)
+        for extra in (JSONC_COMMENT, JSONC_LAST_COMMA):
+            text = extra.sub(lambda m: m[1] or "", text)
         data = json.loads(text)
         return data if isinstance(data, dict) else {}
     except ValueError:
