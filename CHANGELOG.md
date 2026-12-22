@@ -2,6 +2,28 @@
 
 ---
 
+## 0.34.2 — 2026-12-22
+
+A tool that gives no verdict can no longer close a finding or pass a new one. This holds for smells read with ast-grep and for a tool that fails on the base of a change alone.
+
+---
+
+### Changed
+
+- A finding's record names the tool that read a smell, and the smell stays open while that tool fails or is missing. A missing tool holds only what it reads itself.
+- `broom compare` names the tools it can't compare by their own names, such as `ruff`, where it said `python`. `--json` has them in `not_comparable`.
+
+---
+
+### Fixed
+
+- A smell read with ast-grep is no longer written as fixed when ast-grep fails or is missing. All 14 kinds tried in Go, TS/JS and Rust were.
+- A new smell no longer passes for good when its tool failed on the base of the change alone. The content was recorded as passed, so nothing checked it again.
+- An old smell read with ast-grep no longer stops a commit as new when ast-grep failed on the base alone.
+- A failure of ast-grep is said where broom kept it to itself: in Rust's import and folder cycles, in the names of clippy's findings, and where it tells whether a change touches an old smell. A Swift file that SourceKit or swiftc doesn't read counts as a failure too.
+
+---
+
 ## 0.34.1 — 2026-12-22
 
 broom sets off no refactor, and it neither hides a problem nor plays one down. Several ways to get a commit past it without a word are closed.
