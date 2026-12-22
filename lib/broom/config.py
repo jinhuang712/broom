@@ -21,7 +21,7 @@ SETTINGS = {
 # The levels of a finding: "block" and "hint" both stop a commit and a turn's end until the finding is fixed or
 # accepted with a reason (a block is past a hard limit, and one that grew there can't be accepted); a NIT is told to
 # Claude and never stops anything: a smell that is slight, or that its detector guesses. An old smell the change only
-# touched keeps its level and stops nothing either (Smell.stops).
+# touched and a test's shape keep their level and stop nothing either (Smell.stops).
 NIT = "nit"
 # Code smell limits, (soft, hard): past soft is a hint, past hard a block. SwiftLint's own warning and error
 # defaults, except nesting; .broom.json `limits` moves them per repo.
@@ -70,8 +70,8 @@ SMELL_PRESENCE = {
     "untested_file": NIT,  # a code file of 30 lines or more a change adds, with no test file beside it by name
     "deprecated_api": "hint",  # a call to something its author marked deprecated
 }
-# In a test file only these smells keep their level (decision 051): each lets a test pass while the code is wrong.
-# Every other smell there is a nit, whatever its size.
+# In a test file only these smells stop anything (decision test-shape-told): each lets a test pass while the code is
+# wrong. Every other smell there is the test's shape: told at its level, and it stops nothing.
 TEST_LIES = ("skipped_test", "broad_test_asserts", "swallowed_error", "suppression")
 # Presence smells whose text carries what the tool said of the first finding: a deprecation note names what replaced it.
 NOTED = ("deprecated_api",)

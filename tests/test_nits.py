@@ -23,7 +23,8 @@ class CountsTest(unittest.TestCase):
     def test_hints_and_nits_are_counted_apart_and_the_known_ones_count_too(self) -> None:
         kept = [smell("a.py", "block", "function_lines"), smell("a.py", "hint", "function_lines"), smell("b.py", "nit")]
         hidden = [smell("b.py", "nit", "magic_numbers")]
-        self.assertEqual(counts(kept, hidden), {"total": 4, "severe": 1, "hints": 1, "nits": 2, "known": 1, "open": 3})
+        self.assertEqual(counts(kept, hidden), {"total": 4, "severe": 1, "hints": 1, "nits": 2, "test_severe": 0, "test_hints": 0,
+                                                "known": 1, "open": 3})
 
     def test_the_headline_gives_hints_and_nits_apart(self) -> None:
         data = {"repo": "/r", "base": None, "total": 12, "severe": 1, "hints": 4, "nits": 7, "known": 5,
@@ -46,7 +47,8 @@ class CountsTest(unittest.TestCase):
 
     def test_the_formula_line_says_nits_weigh_0(self) -> None:
         self.assertEqual(order_text("churn", 50),
-                         "by score = (3 x severe + hints) x (1 + changes in the last 50 commits); nits weigh 0")
+                         "by score = (3 x severe + hints) x (1 + changes in the last 50 commits); "
+                         "nits and a test's shape weigh 0")
 
     def test_the_report_of_nits_alone_lists_the_smells_without_a_hotspots_list(self) -> None:
         one = {"file": "a.py", "line": 1, "smell": "todo", "text": "1 TODO/FIXME comment(s) at line(s) 1"}

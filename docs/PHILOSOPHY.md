@@ -54,7 +54,7 @@ Code smells are the exception to the project's tools. Long functions, big files,
 
 **Whether it can lie, not how it reads.**
 
-A test is worth what it proves. A skip, an assertion that any error passes or no assertion at all, an error caught and dropped, or a rule silenced lets it pass while the code is wrong, and those stop a change as they do in code. How long a test is, how many parameters it takes and how it is shaped change nothing it proves, so they are told and stop nothing. The project's own tools still judge tests as they judge code.
+A test is worth what it proves. A skip, an assertion that any error passes or no assertion at all, an error caught and dropped, or a rule silenced lets it pass while the code is wrong, and those stop a change as they do in code. How long a test is, how many parameters it takes and how it is shaped change nothing it proves, so they are told as bad as they are, and stop nothing. The project's own tools still judge tests as they judge code.
 
 ---
 
@@ -83,7 +83,7 @@ Outside these moments broom costs nothing: a hook with nothing to do exits in mi
 
 **Fixed, or let through with a reason the user sees.**
 
-There is no third way out. A check that lets Claude carry on after one more try puts Claude's speed before the code, and the user never learns what was left behind. Claude may have a good reason to leave a finding: a refactor that comes in a later step, or a change too large for now. It then tells the user and doesn't keep the reason to itself. What the user agreed to leave, after talking it through, is let through as well. Only what is slight, and an old smell that a change touched and left no worse, is told and left at that.
+There is no third way out. A check that lets Claude carry on after one more try puts Claude's speed before the code, and the user never learns what was left behind. Claude may have a good reason to leave a finding: a refactor that comes in a later step, or a change too large for now. It then tells the user and doesn't keep the reason to itself. What the user agreed to leave, after talking it through, is let through as well. Only what is slight, how a test reads, and an old smell that a change touched and left no worse are told and left at that.
 
 Asking the user is no way out for a finding. It ends the turn with the question put, and the finding stays where it is until the user has answered.
 

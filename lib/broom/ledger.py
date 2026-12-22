@@ -14,7 +14,8 @@ have none), `repo` (the main worktree's root, so a repo and its linked worktrees
   gave-up. Older lines also hold retry, denials, stop-again and turn-ended, which no longer occur.
 - ask: Claude put a question to the user about a finding (`why` is the question). It is no outcome: the finding still
   awaits its fix or pass line.
-- hint: a nit, a slight smell, was given as context, without a block.
+- hint: a smell that stops nothing was given as context, without a block: a nit, which is slight, a test's shape, or an
+  old smell in touched code (`old`).
 - skip: a tool didn't run (`note` is the timeout or missing note, `tool` the tool).
 - time: seconds one check (`check`) took in a hook.
 - run: seconds a whole check of a commit or a turn's end took (`seconds`), once it ran a tool: lint, types and smells.

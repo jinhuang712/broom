@@ -50,7 +50,7 @@ The report has a fixed order: what was blocked and what to do, the findings, the
 
 A blocked finding passes fixed, or after `broom known --accept "<why>"`, which records the blocked result as known with the reason. Running the same commit again blocks again. `BROOM_NO_ACCEPT` turns accepting off. `broom known --ask` puts the question to the user and passes nothing, so the commit stays denied.
 
-A hint denies the commit as a block does. A nit, which is a slight smell, goes into the commit's context without a denial. So does an old smell in the code the change touches, whatever its level: a line of its own counts them, says how many are past the hard limit and names the worst first.
+A hint denies the commit as a block does. A nit, which is a slight smell, goes into the commit's context without a denial. So do a test's shape and an old smell in the code the change touches, whatever their level: a line for each of the two counts them, says how many are past the hard limit and names the worst first.
 
 - *Every finding passes fixed, or accepted with a reason*
 - *A smell past the hard limit blocks like a type error*

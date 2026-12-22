@@ -169,9 +169,9 @@ A test that asserts nothing is a row of `broad_test_asserts` keyed by the test's
 
 - *A test that asserts nothing is a broad test assertion*
 
-A row in a test file then keeps its level only for `skipped_test`, `broad_test_asserts`, `swallowed_error` and `suppression`. Every other row there becomes a nit, a touched one and one past the hard limit among them. The level is set once, as the row is made (`Smell.__post_init__`), so the commit check, the turn's end, the scans and the hotspots all read the same level.
+A row in a test file is the test's shape unless it is a `skipped_test`, `broad_test_asserts`, `swallowed_error` or `suppression`. It keeps its level and is marked once, as the row is made (`Smell.test_shape`). A marked row stops nothing (`Smell.stops`) and weighs nothing (`Smell.weighs`), so the commit check, the turn's end, the scans and the hotspots all read the same mark.
 
-- *A test is judged by what it proves, not by how it reads*
+- *A test's shape is told at its true level and stops nothing*
 - *An occurrence smell counts when the change raises the count in a file*
 - *Tests take smell limits of their own*
 - *A test file may be twice as long as a code file*

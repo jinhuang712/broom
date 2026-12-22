@@ -17,7 +17,7 @@ from typing import Dict, Iterator, List, Optional, Set, Tuple
 
 from .diagnose import measure
 from .gitutil import git, renamed, run
-from .hotspots import churn_order, rank, score, severity
+from .hotspots import by_level, churn_order, rank, score, severity
 from .rowcache import forget
 from .reading import TOOL_LABELS
 from .smells import Smell
@@ -146,22 +146,25 @@ def status_of(was: int, now: int) -> str:
     return "better" if now < was else "worse"
 
 
+def weight(smells: List[Smell]) -> int:
+    """What the smells of one file weigh, its changes left out."""
+    severe, hints, _ = by_level([s for s in smells if s.weighs()])
+    return score(severe, hints, 0)
+
+
 def hotspot_moves(before: List[Smell], after: List[Smell], churn: Dict[str, int], moved: Dict[str, str],
                   top: int) -> List[dict]:
     """How each of the `top` hotspots of the base moved: its smells before and after, and whether it got better. The
     hotspots are ranked as `broom smells` ranked them then, by churn when the base has history."""
     _, files = rank(before, churn, "churn" if churn else "smells")
-    _, now_files = rank(after, {}, "smells")
-    now = {f["file"]: f for f in now_files}
     rows = []
     for f in files[:top]:
         here = moved.get(f["file"], f["file"])
-        n = now.get(here, {"severe": 0, "hints": 0, "nits": 0})
+        was, now = [s for s in before if rel_of(s) == f["file"]], [s for s in after if rel_of(s) == here]
+        counted = zip(("severe", "hints", "nits"), by_level(was), by_level(now))
         rows.append({"file": f["file"], "now": here, "changes": f["changes"],
-                     "severe": {"before": f["severe"], "after": n["severe"]},
-                     "hints": {"before": f["hints"], "after": n["hints"]},
-                     "nits": {"before": f["nits"], "after": n["nits"]},
-                     "status": status_of(score(f["severe"], f["hints"], 0), score(n["severe"], n["hints"], 0))})
+                     **{name: {"before": old, "after": new} for name, old, new in counted},
+                     "status": status_of(weight(was), weight(now))})
     return rows
 
 

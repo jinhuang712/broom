@@ -15,7 +15,7 @@ import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Set, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from .findings import Issue
 from .fixes import fix_lines
@@ -37,7 +37,7 @@ from .measure import SMELL_EXTS, Limits, Raw
 from .reading import measurer_of
 from .realtree import Budget, Found, find_in_real_tree
 from .rowcache import RowCache
-from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, passed_limit, test_level
+from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, mark_test_shape, passed_limit
 from .testcode import TestCode
 from .testrot import UNTESTED_FILE, skip_rows, test_clones, untested_smells
 from .touched import old_smells, touched, touches
@@ -383,15 +383,16 @@ def find_smells(repo: Path, files: List[Path], base: Optional[str],
     rows.save()
     for s in found:
         s.compared = base is not None
-        test_level(s, lim.is_test)
+        mark_test_shape(s, lim.is_test)
     ordered = sorted(found, key=lambda s: (s.level != "block", str(s.file), s.line))
     return Scan(ordered, test_clones(keep, cloned, set(now_text), lim.of, lim.is_test)), list(dict.fromkeys(notes))
 
 
 def gate_smells(repo: Path, files: List[Path], known: set, base: str = "HEAD"
                 ) -> Tuple[List[Issue], List[Smell], List[str], int]:
-    """For the hooks: the smells that stop (as issues), the smells that are only told (nits, and old ones the change
-    touched), tool notes, and how many known ones were collapsed: left out of the first two, and still counted."""
+    """For the hooks: the smells that stop (as issues), the smells that are only told (nits, a test's shape, and
+    old ones the change touched), tool notes, and how many known ones were collapsed: left out of the first two, and
+    still counted."""
     if setting("smells", repo) == "off":
         return [], [], [], 0
     found, notes = find_smells(repo, files, base)
@@ -402,11 +403,26 @@ def gate_smells(repo: Path, files: List[Path], known: set, base: str = "HEAD"
     return stops, told, notes, len(found) - len(stops) - len(told)
 
 
+class Told(NamedTuple):
+    """The smells of a change that stop nothing, by why: slight ones, the shape of its tests, and old ones in the code
+    it touches. The last two can be as bad as any."""
+
+    nits: List[Smell]
+    tests: List[Smell]
+    old: List[Smell]
+
+
+def told_apart(told: List[Smell]) -> Told:
+    """`told`, each smell under the one reason it stops nothing."""
+    fresh = [s for s in told if not s.touched]
+    return Told([s for s in fresh if s.level == NIT], [s for s in fresh if s.level != NIT],
+                [s for s in told if s.touched])
+
+
 def told_text(told: List[Smell]) -> List[str]:
-    """What Claude is told of the smells of a change that stop nothing: its nits, and apart from them the old smells in
-    the code it touches, which can be as bad as any."""
-    nits, old = [s for s in told if not s.touched], [s for s in told if s.touched]
-    return ([nits_text(nits)] if nits else []) + ([old_text(old)] if old else [])
+    """What Claude is told of the smells of a change that stop nothing, each reason on its own."""
+    nits, tests, old = told_apart(told)
+    return ([nits_text(nits)] if nits else []) + ([tests_text(tests)] if tests else []) + ([old_text(old)] if old else [])
 
 
 def listed(smells: List[Smell]) -> str:
@@ -416,23 +432,45 @@ def listed(smells: List[Smell]) -> str:
 
 
 def nits_text(nits: List[Smell]) -> str:
-    """What Claude is told of the nits a change made: the first of them, and to end with, the fix lines of the kinds of
-    smell those are, at most NIT_KINDS."""
-    kinds = list(dict.fromkeys(s.metric for s in nits[:TOLD_SHOWN]))[:NIT_KINDS]
-    fix = fix_lines(kinds)
-    return (f"broom: {len(nits)} nit(s) this change made worse; nothing stops on them: {listed(nits)}"
-            + ("\nHow to fix:\n" + "\n".join(fix) if fix else ""))
+    """What Claude is told of the nits a change made: the first of them, and how to fix them."""
+    return f"broom: {len(nits)} nit(s) this change made worse; nothing stops on them: {listed(nits)}{how_to_fix(nits)}"
+
+
+def how_to_fix(shown: List[Smell]) -> str:
+    """The end of a note on smells: the fix lines of the kinds of smell it names, at most NIT_KINDS."""
+    fix = fix_lines(list(dict.fromkeys(s.metric for s in shown[:TOLD_SHOWN]))[:NIT_KINDS])
+    return "\nHow to fix:\n" + "\n".join(fix) if fix else ""
+
+
+def worst_first(smells: List[Smell]) -> List[Smell]:
+    """`smells` with those past the hard limit first."""
+    return sorted(smells, key=lambda s: s.level != "block")
+
+
+def past_hard(smells: List[Smell]) -> str:
+    """How many of `smells` are past the hard limit, as a count of them ends."""
+    return f"{sum(s.level == 'block' for s in smells)} past the hard limit"
+
+
+def tests_count(tests: List[Smell]) -> str:
+    """How many smells of a test's shape a change made worse, and how many of them are past the hard limit."""
+    return f"{len(tests)} smell(s) in the shape of tests, {past_hard(tests)}"
+
+
+def tests_text(tests: List[Smell]) -> str:
+    """What Claude is told of how the tests of a change read: how bad it is, the worst first, and how to fix it."""
+    worst = worst_first(tests)
+    return (f"broom: {tests_count(tests)}, that this change made worse. A test's shape changes nothing it proves, so "
+            f"nothing stops on them: {listed(worst)}{how_to_fix(worst)}")
 
 
 def old_count(old: List[Smell]) -> str:
     """How many old smells a change touched, and how many of them are past the hard limit."""
-    severe = sum(s.level == "block" for s in old)
-    return f"{len(old)} old smell(s) in the code this change touches, {severe} past the hard limit"
+    return f"{len(old)} old smell(s) in the code this change touches, {past_hard(old)}"
 
 
 def old_text(old: List[Smell]) -> str:
     """What Claude is told of the old smells in the code a change touches: how bad they are, the worst first. No fix
     lines come with them, since broom asks for no refactor."""
-    worst = sorted(old, key=lambda s: s.level != "block")
     return (f"broom: {old_count(old)}. The change made none of them worse, so nothing stops on them, and cleaning them "
-            f"up is the user's to decide: {listed(worst)}")
+            f"up is the user's to decide: {listed(worst_first(old))}")

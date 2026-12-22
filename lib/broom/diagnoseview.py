@@ -11,7 +11,7 @@ from typing import List
 from .dependencies import lines as dependency_lines
 from .diagnose import diagnose
 from .gate import display
-from .hotspots import order_text
+from .hotspots import of_tests, order_text
 from .needs import LANG_NAMES
 from .state import say
 from .statsview import history_lines, rot_lines, size_lines, table, tests_lines
@@ -28,7 +28,8 @@ def summary_lines(data: dict) -> List[str]:
     code is, so the tools come before any table."""
     s = data["summary"]
     rows = [("files read", s["files"]), ("code lines", s["lines"]), ("smells", s["smells"]),
-            ("past the hard limit", s["severe"]), ("hints", s["hints"]), ("nits", s["nits"])]
+            ("past the hard limit", f"{s['severe']}{of_tests(s.get('test_severe') or 0)}"),
+            ("hints", f"{s['hints']}{of_tests(s.get('test_hints') or 0)}"), ("nits", s["nits"])]
     rows += [("accepted as known, collapsed", s["known"])] if s.get("known") else []
     width = max(len(name) for name, _ in rows)
     out = [f"  {name.ljust(width)}  {value}" for name, value in rows]

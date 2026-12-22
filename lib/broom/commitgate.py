@@ -6,8 +6,8 @@ Every finding that stops, lint included and a smell's hint with a smell's block,
 accepts it with `broom known --accept "<why>"`, which puts the reason on record: a retry alone lets nothing through.
 A false positive or a refactor that comes in a later step costs one command, and Claude tells the user what it
 accepted. Where the user must decide, `broom known --ask "<question>"` and then stopping puts the question to them: it
-passes nothing. A nit, a slight smell, is told and stops nothing. So is an old smell in the code the change touches,
-at its true level.
+passes nothing. A nit, a slight smell, is told and stops nothing. So is a test's shape, and an old smell in the code
+the change touches, each at its true level.
 """
 
 from __future__ import annotations
@@ -72,8 +72,8 @@ def by_repo(files: List[Path]) -> Dict[Path, List[Path]]:
 
 class Checked(NamedTuple):
     """What a check found: what stops (lint and type issues not yet known, smells the change made worse), the smells
-    that are only told (nits, and old ones in the code it touches), the tool notes, and how many known issues it
-    collapsed: they never stop, and a check that has something to say says how many there were."""
+    that are only told (nits, a test's shape, and old ones in the code it touches), the tool notes, and how many known
+    issues it collapsed: they never stop, and a check that has something to say says how many there were."""
 
     blocking: List[Issue]
     told: List[Smell]

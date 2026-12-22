@@ -25,7 +25,7 @@ A hotspot's score is its smells times one more than the commits that touched it 
 score = (3 x past the hard limit + hints) x (1 + changes)
 ```
 
-A nit weighs nothing, so a file that holds nits alone is left out of the hotspots and stays in the list of smells.
+A nit and a test's shape weigh nothing, so a file that holds those alone is left out of the hotspots and stays in the list of smells. A file's counts still hold all its smells.
 
 The commits per file come from one `git log`. When no commit falls in the period, or git log fails, every file has no changes and the order is by smells alone, with a note that says so.
 
@@ -65,4 +65,4 @@ A tool that can't run in the temporary tree, as when its dependencies are instal
 
 The caches golangci-lint and clippy make for the temporary path stay until their count bound trims them: the newest 20 golangci-lint caches and 10 clippy build folders are kept.
 
-<!-- pmo-doc: 0.1.11 -->
+<!-- pmo-doc: 0.2.3 -->

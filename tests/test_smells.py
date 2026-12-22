@@ -11,7 +11,7 @@ from unittest import mock
 
 from support import HAS_PY, BroomCase, no_depcruise, py_function
 
-from broom.hotspots import render
+from broom.hotspots import render, summary
 from broom.jsmeasure import drop_test_callbacks
 from broom.measure import Raw
 from broom.reading import Reader
@@ -185,6 +185,11 @@ class SmellTest(BroomCase):
         self.sh(r, "git", "add", "b.py")
         self.sh(r, "git", "commit", "-qm", "more")
         self.assertIn("2 code smell(s) past the hard limit", str(self.session(r, "s8", self.env, "session-scan")))
+
+    def test_the_scan_behind_the_session_note_counts_a_tests_shape_apart(self) -> None:
+        r = self.repo({"a.py": py_function("huge", 120), "tests/test_b.py": py_function("test_b", 130).replace("+=", "-=")})
+        data = summary(r)
+        self.assertEqual((data["severe"], data["test_severe"], data["open_severe"], data["hotspots"]), (1, 1, 1, ["a.py"]))
 
     def test_doctor_offers_jscpd_where_smells_measure_code(self) -> None:
         r = self.repo({"pyproject.toml": "[project]\nname = 'a'\n", "a.py": "x = 1\n"})

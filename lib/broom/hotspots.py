@@ -28,7 +28,6 @@ FILES_IN_NOTE = 3
 NOTE_MAX_FILES = 5000  # past this, a session start doesn't scan: `broom smells` still does
 SCAN_SECONDS = 20  # what the tools that run in the real tree have between them in that scan
 SEVERE_WEIGHT = 3  # a smell past the hard limit weighs this much against a hint in a file's score
-ORDERS = {"churn": lambda f: (f["score"], f["severe"], f["hints"]), "smells": lambda f: (f["severe"], f["hints"])}
 # The tools whose findings make up each of the check-up's smell counters: a note that names one of them means the
 # count is short of what the code holds.
 COUNTED_BY = {DEAD_CODE: ("jscpd",), "missing_docs": ("ruff", "golangci-lint", "swiftlint", "oxlint", "node is missing"),
@@ -51,21 +50,24 @@ def repo_files(repo: Path, paths: List[Path], base: Optional[str] = None) -> Lis
     return drop_excluded(repo, files)
 
 
-def severity(s: Smell) -> Tuple[bool, float]:
-    """Past the hard limit first, then how far past its limit (a count, for smells without one)."""
-    return s.level == "block", s.value / s.limit if s.limit else float(s.value)
+def severity(s: Smell) -> Tuple[bool, bool, float]:
+    """Past the hard limit first, code before a test's shape, then how far past its limit (a count, for smells without
+    one)."""
+    return s.level == "block", not s.test_shape, s.value / s.limit if s.limit else float(s.value)
 
 
 def score(severe: int, hints: int, changes: int) -> int:
-    """A file's cost: its smells (one past the hard limit weighs `SEVERE_WEIGHT` hints, a nit weighs 0) times one more
-    than the commits that touched it, so a bad file that changes every week comes before one nobody touches."""
+    """A file's cost: its smells that weigh (one past the hard limit weighs `SEVERE_WEIGHT` hints, a nit and a test's
+    shape weigh 0) times one more than the commits that touched it, so a bad file that changes every week comes before
+    one nobody touches."""
     return (SEVERE_WEIGHT * severe + hints) * (1 + changes)
 
 
 def order_text(by: str, last: int = CHURN_COMMITS) -> str:
     """How hotspots are ordered, in words: `by` is "churn" or "smells"."""
     if by == "churn":
-        return f"by score = ({SEVERE_WEIGHT} x severe + hints) x (1 + changes in the last {last} commits); nits weigh 0"
+        return (f"by score = ({SEVERE_WEIGHT} x severe + hints) x (1 + changes in the last {last} commits); "
+                "nits and a test's shape weigh 0")
     return "most severe first"
 
 
@@ -80,22 +82,30 @@ def churn_order(repo: Path, by: str = "churn", last: int = CHURN_COMMITS) -> Tup
 
 def rank(smells: List[Smell], churn: Dict[str, int], by: str = "churn") -> Tuple[List[Smell], List[dict]]:
     """The smells worst first, and the files holding them: by score, which counts `churn` (commits per file), or with
-    `by` "smells" by their smells alone, the most past the hard limit first."""
+    `by` "smells" by their smells alone, the most past the hard limit first. A file's counts hold all its smells, and
+    only those that weigh place it."""
     ordered = sorted(smells, key=severity, reverse=True)
     by_file: Dict[Path, List[Smell]] = {}
     for s in ordered:
         by_file.setdefault(s.file, []).append(s)
-    files = []
+    placed = []
     for f, rows in by_file.items():
         rel = str(f.relative_to(rows[0].repo))
-        severe, hints, nits = (sum(s.level == level for s in rows) for level in ("block", "hint", "nit"))
-        changes = churn.get(rel, 0)
-        if not severe and not hints:
-            continue  # only nits: a smell of the file, but no hotspot
-        worst = next(s for s in rows if s.level != "nit")
-        files.append({"file": rel, "severe": severe, "hints": hints, "nits": nits, "changes": changes,
-                      "score": score(severe, hints, changes), "worst": worst.text()})
-    return ordered, sorted(files, key=ORDERS[by], reverse=True)
+        weighing = [s for s in rows if s.weighs()]
+        if not weighing:
+            continue  # only nits or a test's shape: smells of the file, but no hotspot
+        severe, hints, _ = by_level(weighing)
+        cost = score(severe, hints, churn.get(rel, 0))
+        placed.append(((cost if by == "churn" else 0, severe, hints),
+                       {"file": rel, **dict(zip(("severe", "hints", "nits"), by_level(rows))),
+                        "changes": churn.get(rel, 0), "score": cost, "worst": weighing[0].text()}))
+    return ordered, [row for _, row in sorted(placed, key=lambda p: p[0], reverse=True)]
+
+
+def by_level(smells: List[Smell]) -> Tuple[int, int, int]:
+    """How many of `smells` are past the hard limit, how many are hints and how many are nits."""
+    severe, hints, nits = (sum(s.level == level for s in smells) for level in ("block", "hint", "nit"))
+    return severe, hints, nits
 
 
 def smell_row(repo: Path, s: Smell, base: Optional[str] = None) -> dict:
@@ -140,10 +150,18 @@ def drop_known(found: List[Smell], known: Optional[Set[str]] = None) -> Tuple[Li
 
 def counts(kept: List[Smell], hidden: List[Smell]) -> Dict[str, int]:
     """The counts every report gives: `total`, `severe`, `hints` and `nits` count the known smells too, `known` says
-    how many of them are known (collapsed, not listed) and `open` how many are not."""
+    how many of them are known (collapsed, not listed) and `open` how many are not. `test_severe` and `test_hints` say
+    how many of `severe` and `hints` are a test's shape."""
     every = kept + hidden
-    severe, hints, nits = (sum(s.level == level for s in every) for level in ("block", "hint", "nit"))
-    return {"total": len(every), "severe": severe, "hints": hints, "nits": nits, "known": len(hidden), "open": len(kept)}
+    severe, hints, nits = by_level(every)
+    test_severe, test_hints, _ = by_level([s for s in every if s.test_shape])
+    return {"total": len(every), "severe": severe, "hints": hints, "nits": nits, "test_severe": test_severe,
+            "test_hints": test_hints, "known": len(hidden), "open": len(kept)}
+
+
+def of_tests(count: int) -> str:
+    """How many of a count are a test's shape, as the count ends; nothing for none."""
+    return f" ({count} a test's shape)" if count else ""
 
 
 class Ask(NamedTuple):
@@ -191,8 +209,8 @@ def hotspot_line(f: dict) -> str:
 
 
 def worst_rows(data: dict) -> List[str]:
-    """The hotspots and the worst smells of the text report; nothing when there are no smells. A file of nits alone is
-    no hotspot, so its smells can come without a hotspots list."""
+    """The hotspots and the worst smells of the text report; nothing when there are no smells. A file of nits or of a
+    test's shape alone is no hotspot, so its smells can come without a hotspots list."""
     if not data["smells"]:
         return []
     hot = data["hotspots"]
@@ -218,8 +236,10 @@ def render(data: dict) -> str:
     where = f"the changes since {data['base']} made worse or touch" if data["base"] else f"in {display(Path(data['repo']))}"
     missing = [note_text(n) for n in data["notes"] if n.startswith("missing:")]
     kinds = f" of {', '.join(data['only'])}" if data.get("only") else ""
-    first = (f"[broom] {data['total']} code smell(s){kinds} {where}: {data['severe']} past the hard limit, "
-             f"{data['hints']} hints, {data['nits']} nits{known_part(data.get('known') or 0)}."
+    severe, hints = (f"{data[k]} {name}{of_tests(data.get(f'test_{k}') or 0)}"
+                     for k, name in (("severe", "past the hard limit"), ("hints", "hints")))
+    first = (f"[broom] {data['total']} code smell(s){kinds} {where}: {severe}, {hints}, {data['nits']} nits"
+             f"{known_part(data.get('known') or 0)}."
              + (f" Not all measured, missing: {'; '.join(missing)}." if missing else ""))
     rows = [first] + worst_rows(data) + size_lines(data)
     return "\n".join(rows + [f"note: {note_text(n)}" for n in data["notes"] if not n.startswith("missing:")])
@@ -284,8 +304,10 @@ def summary(repo: Path) -> Optional[dict]:
     kept, hidden = drop_known(found)
     _, hot = rank(kept, churn, order)
     tally = counts(kept, hidden)
-    data = {"head": head, "total": tally["total"], "severe": tally["severe"], "known": tally["known"],
-            "open_severe": sum(s.level == "block" for s in kept), "hotspots": [f["file"] for f in hot[:FILES_IN_NOTE]],
+    # The session note offers a cleanup, so its `severe` leaves out the shape of tests, which it counts on its own.
+    data = {"head": head, "total": tally["total"], "severe": tally["severe"] - tally["test_severe"],
+            "test_severe": tally["test_severe"], "known": tally["known"],
+            "open_severe": by_level([s for s in kept if s.weighs()])[0], "hotspots": [f["file"] for f in hot[:FILES_IN_NOTE]],
             "partial": any(n.startswith("timeout:") for n in notes),  # the time ran out: the counts are a floor
             "counts": smell_counts(repo, found, notes)}
     save_json(scan_cache(repo, repodata.made_at(repo)), data)
@@ -302,8 +324,9 @@ def session_note(repo: Path, data: Optional[dict]) -> Optional[str]:
     if dismissed or not data.get("open_severe", data["severe"]):
         return None
     floor = "at least " if data.get("partial") else ""  # a scan that ran out of time counted only what it reached
-    known = known_part(data.get("known") or 0)
-    return (f"broom found {floor}{data['severe']} code smell(s) past the hard limit in this repo ({data['total']} in all"
+    known, tests = known_part(data.get("known") or 0), data.get("test_severe") or 0
+    more = f", and {tests} more in the shape of its tests" if tests else ""
+    return (f"broom found {floor}{data['severe']} code smell(s) past the hard limit in this repo{more} ({data['total']} in all"
             f"{known}; worst files: {', '.join(data['hotspots'])}). Don't interrupt the user's task for this: at a "
             "natural point, tell them and offer to clean up worst first. Don't clean up without their go-ahead: once "
             "they agree, load broom's clean skill, which is no command for them to type. If they say not now, run "

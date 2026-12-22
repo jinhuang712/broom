@@ -31,7 +31,7 @@ Each repo's ledger is `ledger.jsonl` in its `.broom/`, one JSON object per line.
 - **fix**: A finding of an earlier block is gone.
 - **pass**: A finding was let through, with how.
 - **ask**: A question about a blocked finding was put to the user. It is no outcome, and the finding stays open.
-- **hint**: A smell was told without a block: a nit, which is a slight smell, or an old smell in the code the change touches, which the line marks with `old`. The event keeps its older name.
+- **hint**: A smell was told without a block: a nit, which is a slight smell, a test's shape, or an old smell in the code the change touches, which the line marks with `old`. The event keeps its older name.
 - **waiver**: A change loosened the bar, with its kind.
 - **skip**: A tool didn't run, with the timeout or missing-tool note.
 - **time**: The seconds one tool took in a hook.

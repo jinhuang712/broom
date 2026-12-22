@@ -146,7 +146,7 @@ A check that can't run isn't Claude's mistake. The cost is that a missing tool l
 
 Nothing is waved through, and nothing traps Claude for good
 
-A linter can be wrong, an issue can predate the change, and a refactor can belong to a later step. So every finding that a change adds or makes worse, and that is more than slight, passes fixed, or accepted with one command and a reason, and the reason reaches the user. Trying again is no way out, at a commit or at a turn's end. Where no way out is left, broom lets go after three blocks and tells the user what is still open. The cost is more rounds for each task, and one more step for a finding that was wrong.
+A linter can be wrong, an issue can predate the change, and a refactor can belong to a later step. So every finding that a change adds or makes worse, and that is neither slight nor only how a test reads, passes fixed, or accepted with one command and a reason, and the reason reaches the user. Trying again is no way out, at a commit or at a turn's end. Where no way out is left, broom lets go after three blocks and tells the user what is still open. The cost is more rounds for each task, and one more step for a finding that was wrong.
 
 **Ask**: Can Claude get past it without a fix or a reason the user sees?
 

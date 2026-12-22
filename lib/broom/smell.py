@@ -78,24 +78,30 @@ class Smell:
     added: List[int] = field(default_factory=list)  # an occurrence smell's lines this change added
     compared: bool = True  # measured against a base; a whole-repo scan isn't, so nothing in it is "new"
     touched: bool = False  # an old smell the change didn't make worse, in a unit it touched: told, never stops
+    test_shape: bool = False  # how a test reads, not what it proves: told, never stops
     span: int = 0  # how many lines of the file a function or a type takes from `line` on, where its tool says
 
     def __post_init__(self) -> None:
-        """The one place the level is settled for a test file (decision 051): only `TEST_LIES` keep theirs, every
-        other smell there is a nit, whatever its size and whether it is old."""
+        """A smell in a test file is of the test's shape, unless it is one of `TEST_LIES`, which let a test pass while
+        the code is wrong (decision test-shape-told). Its level stays as it is."""
         from .testrot import TEST_FILE  # testrot builds smells, so it can't be imported above
         try:
             rel = self.file.relative_to(self.repo).as_posix()
         except ValueError:
             return
         if self.metric not in TEST_LIES and TEST_FILE.search(rel):
-            self.level = NIT
+            self.test_shape = True
+
+    def weighs(self) -> bool:
+        """Whether it counts toward cleaning its file up: a hint and a block do. A nit doesn't, and neither does a
+        test's shape, whatever its level."""
+        return self.level != NIT and not self.test_shape
 
     def stops(self) -> bool:
-        """Whether it stops a commit and a turn's end: a hint and a block do. A nit doesn't, and neither does an old
-        smell the change only touched, whatever its level: broom tells it as bad as it is, and whether to clean it up
-        is not broom's to decide (decision touched-smells-told)."""
-        return self.level != NIT and not self.touched
+        """Whether it stops a commit and a turn's end: what weighs does, but an old smell the change only touched. A
+        smell that stops nothing is still told as bad as it is, and whether to clean it up is not broom's to decide
+        (decisions touched-smells-told and test-shape-told)."""
+        return self.weighs() and not self.touched
 
     def text(self) -> str:
         """The message for this smell: what it is, its limit, and how it compares with the base (new, or was N)."""
@@ -129,8 +135,9 @@ class Smell:
 
     def grew_past_hard(self) -> bool:
         """A sized smell that was already past its hard limit at the base and grew: it can't be accepted with a
-        reason, only fixed. One that crossed the hard limit with this change can."""
-        return (self.level == "block" and self.metric not in SMELL_PRESENCE and self.was is not None
+        reason, only fixed. One that crossed the hard limit with this change can, and one that stops nothing needs no
+        accepting."""
+        return (self.level == "block" and self.stops() and self.metric not in SMELL_PRESENCE and self.was is not None
                 and self.was > self.limit and self.value > self.was)
 
     def issue(self) -> Issue:
@@ -173,13 +180,12 @@ class Scan(List[Smell]):
         self.duplicate_tests: List[Clone] = duplicate_tests or []
 
 
-def test_level(s: Smell, is_test: Callable[[str], bool]) -> None:
-    """Settle the level of `s` as `Smell.__post_init__` does for a test file, for test code its path doesn't name: a
-    helper only tests use (decision test-code-by-use)."""
-    if s.metric not in TEST_LIES and s.level != NIT:
+def mark_test_shape(s: Smell, is_test: Callable[[str], bool]) -> None:
+    """Mark `s` as `Smell.__post_init__` does for a test file, for test code its path doesn't name: a helper
+    only tests use (decision test-code-by-use)."""
+    if s.metric not in TEST_LIES and s.level != NIT and not s.test_shape:
         try:
             rel = s.file.relative_to(s.repo).as_posix()
         except ValueError:
             return
-        if is_test(rel):
-            s.level = NIT
+        s.test_shape = is_test(rel)

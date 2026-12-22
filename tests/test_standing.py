@@ -83,6 +83,8 @@ class StandingTest(BroomCase):
         data = {"head": "h", "total": 9, "severe": 4, "known": 3, "open_severe": 2, "hotspots": ["a.py"]}
         self.assertIn("4 code smell(s) past the hard limit in this repo (9 in all; 3 accepted as known, collapsed;",
                       hotspots.session_note(self.tmp, data))
+        self.assertIn("4 code smell(s) past the hard limit in this repo, and 2 more in the shape of its tests (9 in all;",
+                      hotspots.session_note(self.tmp, {**data, "test_severe": 2}))
         self.assertIsNone(hotspots.session_note(self.tmp, {**data, "open_severe": 0}), "every severe one is accepted")
         dismissed = repodata.at(self.tmp) / repodata.DISMISSED  # no repo: the folder outside any
         dismissed.parent.mkdir(parents=True, exist_ok=True)

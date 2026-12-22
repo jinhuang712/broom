@@ -63,8 +63,7 @@ def diagnose(repo: Path, paths: List[Path], top: int, last: int = CHURN_COMMITS,
     stats = stats_report(repo, paths, top, last, facts)
     lines, tally = stats["size"]["total"], counts(kept, hidden)
     summary = {"files": stats["files"], "lines": lines["lines"] + lines["test_lines"], "smells": tally["total"],
-               "severe": tally["severe"], "hints": tally["hints"], "nits": tally["nits"], "known": tally["known"],
-               "open": tally["open"],
+               **{k: n for k, n in tally.items() if k != "total"},
                "seconds": round(time.monotonic() - started, 1)}
     return {"repo": str(repo), "paths": stats["paths"], "summary": summary, "by_smell": by_smell(repo, ordered),
             "by_language": by_language(kept), "by": order, "hotspots": files[:top],

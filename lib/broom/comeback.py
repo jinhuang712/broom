@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from . import asked, host, ledger
-from .config import NIT, TESTS_TOOL, excluded, setting
+from .config import TESTS_TOOL, excluded, setting
 from .gitutil import CLOCK, git_root, main_worktree
 from .toolchain import lang_of
 
@@ -87,7 +87,7 @@ def found_now(root: Path, files: List[Path]) -> Tuple[list, List[str]]:
         left = CLOCK.left()
         budget = SMELL_SECONDS if left is None else max(1.0, min(SMELL_SECONDS, left - MIN_SECONDS / 2))
         smells, more = find_smells(root, files, None, budget=budget)
-        now += [s.issue() for s in smells if s.level != NIT]
+        now += [s.issue() for s in smells if s.stops()]
         notes += more
     return now, notes
 

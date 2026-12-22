@@ -5,7 +5,8 @@ accepted with `broom known --accept "<why>"`, or put to the user with `broom kno
 no more in this turn and opens the user's line with `broom: ... WAITS FOR YOUR ANSWER`. After MAX_BLOCKS blocks broom
 gives up, as it never traps a turn: the turn ends, what the last block showed and is left is on record as `gave-up`,
 and the user is told in a line that opens `broom GAVE UP`. What only that last check found Claude never saw, so it
-is on record as nothing, and the line names it apart. A nit, a slight smell, never blocks: the user's line at the turn's end tells it, once.
+is on record as nothing, and the line names it apart. A nit, a test's shape and an old smell in touched code never
+block: the user's line at the turn's end tells them, once.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from .gate import (
     save_commits, setup_hint,
 )
 from .seldom import seldom_lines
-from .smells import Smell, old_count
+from .smells import Smell, old_count, tests_count, told_apart
 from .state import append_line, load_json, read_lines, save_json
 from .testrun import accepted_here, findings as test_findings
 from .turnhooks import finish
@@ -140,17 +141,18 @@ class Turn(NamedTuple):
 
 
 def told_parts(told: List[Smell]) -> List[str]:
-    """The user's line on the smells that stop nothing: the nits, and the old smells in the code the turn touched."""
-    nits, old = [s.issue() for s in told if not s.touched], [s for s in told if s.touched]
-    parts = [f"{len(nits)} nit(s) told: {names(nits)}"] if nits else []
-    return parts + ([f"{old_count(old)}: {names([s.issue() for s in old])}"] if old else [])
+    """The user's line on the smells that stop nothing: the nits, the shape of tests, and the old smells in the code
+    the turn touched."""
+    nits, tests, old = told_apart(told)
+    heads = ((nits, f"{len(nits)} nit(s) told"), (tests, tests_count(tests)), (old, old_count(old)))
+    return [f"{head}: {names([s.issue() for s in smells])}" for smells, head in heads if smells]
 
 
 def end_tail(d: Path, notes: List[str], files: List[Path], told: List[Smell], collapsed: int = 0) -> str:
     """What a turn's end adds to the user's line besides what was let through: the checks that didn't run, which are
-    told once a session, the smells that stop nothing (nits, and old ones in touched code), which the turn's end tells
-    once since it ends the turn, and how many known issues the check `collapsed`, which the caller passes only when the
-    check has something else to say."""
+    told once a session, the smells that stop nothing (nits, a test's shape, and old ones in touched code), which the
+    turn's end tells once since it ends the turn, and how many known issues the check `collapsed`, which the caller
+    passes only when the check has something else to say."""
     skipped = new_notes(d / "notes.json", notes, files[0])
     parts = []
     if skipped:
