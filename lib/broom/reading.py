@@ -25,25 +25,15 @@ class Raw:
     metric: str
     key: str  # what matches a finding across versions: the function's name, else the line's text
     value: int
-    tool: str
+    tool: str  # what read it, by the name its notes give it, so a note tells which rows it speaks of; `BROOM` for broom
     span: int = 0
 
 
-# What a note about a tool says of the smells it measures: the notes name the binary, the smells carry the label of
-# the measurer (`Raw.tool`): python (ruff and the parser), js (oxlint), go, swift, and the real-tree tools by name.
-TOOL_LABELS = {"ruff": "python", "oxlint": "js", "golangci-lint": "go", "swiftlint": "swift"}
-
-
-def measurer_of(note: str) -> str:
-    """The Raw.tool label a note of a measuring names in its first word: `timeout:go …`, `failed:golangci-lint …`
-    or `failed:go …`; another note gives a word no row carries."""
-    head = note.split(" ", 1)[0]
-    head = head.split(":", 1)[1] if head.startswith(("timeout:", "failed:")) else head
-    return TOOL_LABELS.get(head, head)
+BROOM = "broom"  # what broom reads with no tool: from Python's own parser, or by counting
 
 
 class Reader:
-    """Turns one tool's findings in one scratch tree into Raw rows."""
+    """Turns the findings of the tools in one scratch tree into Raw rows, each of the tool that `tool` names then."""
 
     def __init__(self, root: Path, tool: str, notes: List[str]) -> None:
         self.root, self.tool, self.notes = root, tool, notes
@@ -64,18 +54,17 @@ class Reader:
             self.add(rel, first, metric, size, name)
             self.rows[-1].span = last - first + 1
 
-    def json(self, done: Tuple[Optional[int], str, str], empty, ok: Optional[Tuple[int, ...]] = None,
-             binary: str = ""):
-        """Parse the JSON a tool printed; `done` is its run's exit code, stdout and stderr. A timeout, a run that
-        failed (`failed_run`, with the exits `ok` for a finished run) or bad output adds a note and gives `empty`. A
-        failed run's note names the `binary`."""
+    def json(self, done: Tuple[Optional[int], str, str], empty, ok: Optional[Tuple[int, ...]] = None):
+        """Parse the JSON the reader's `tool` printed; `done` is its run's exit code, stdout and stderr. A timeout, a
+        run that failed (`failed_run`, with the exits `ok` for a finished run) or bad output adds a note and gives
+        `empty`."""
         rc, out, err = done
         if rc is None:
             self.notes.append(f"timeout:{self.tool} measuring smells")
             return empty
         why = failed_run(rc, out, err, ok)
         if why:
-            self.notes.append(f"failed:{binary or self.tool} failed measuring smells ({why.replace(': ', '): ', 1)}")
+            self.notes.append(f"failed:{self.tool} failed measuring smells ({why.replace(': ', '): ', 1)}")
             return empty
         try:
             return json.loads(out) if out.strip() else empty

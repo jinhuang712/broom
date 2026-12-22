@@ -20,6 +20,8 @@ Each tool runs alone in a scratch copy of the files under a config broom writes,
 
 Findings match across the two versions by file, metric and the function's name, else the text of the line.
 
+A tool that failed or ran out of time on the base leaves nothing there to compare with. What it finds now is then left out, since an old smell would read as new, and a note says so. The content isn't recorded as passed and nothing in it is called fixed, so the next check compares it.
+
 What the measurers found in a file is kept by its content, the limits, the tools and broom's version, with no expiry, the newest 20,000 entries, so the base of a change and a file still blocked aren't measured twice. A tool that moved or went missing gets its files measured again. Only a measurement that finished whole is kept.
 
 - *Smells are measured by broom's limits in a scratch copy, not by the project's lint config*

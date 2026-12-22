@@ -8,7 +8,8 @@ have none), `repo` (the main worktree's root, so a repo and its linked worktrees
 
 - block: a finding stopped a commit or a turn's end. `key` is the finding's key from gate.issue_key, `tool`, `rule`
   and `file` (relative to its own worktree's root) say which, `line` where it was, and `spot` (a hash of that line's
-  text) lets a later check of the file tell it again when its message changed (comeback). Older lines have neither.
+  text) lets a later check of the file tell it again when its message changed (comeback). Older lines have neither. A
+  smell's `by` is the tool that read it: while that one gives no verdict, nothing says the smell is gone.
 - fix: a block's finding is gone, and the check that found it ran over its file with its tool.
 - pass: a finding was let through, with `how`: accept (with `why`, and `agreed` when the user agreed to leave it) or
   gave-up. Older lines also hold retry, denials, stop-again and turn-ended, which no longer occur.
@@ -208,7 +209,8 @@ def append(path: Path, rows: List[dict]) -> None:
 
 def blocked(entries: Dict[str, dict]) -> None:
     """Log a `block` line for each finding in `entries` (key to entry): each one stopped a commit or a turn's end."""
-    write([finding("block", k, e, line=e.get("line") or None, spot=spot(Path(str(e.get("file") or "")), e.get("line")))
+    write([finding("block", k, e, line=e.get("line") or None, by=e.get("by"),
+                   spot=spot(Path(str(e.get("file") or "")), e.get("line")))
            for k, e in entries.items()])
 
 
@@ -329,7 +331,9 @@ def waived(found: List[dict], turn: Optional[Path]) -> None:
 # ---------------------------------------------------------------- which note covers which finding
 
 NOTE_NAMES = {"golangci-lint": ("golangci-lint", "go:"), "go vet": ("go vet", "go:"), "clippy": ("clippy", "cargo"),
-              "swift build": ("swift",)}
+              "swift build": ("swift",), "broom": ()}  # what broom reads itself, no tool can keep from it
+ALSO_READ = {("clippy", "unused_params"): ("ast-grep",)}  # the tree tells a parameter from the other variables
+# What tells the tool of a smell whose record doesn't name it, as an older line doesn't.
 LANGUAGE_TOOLS = {"py": ("ruff",), "go": ("golangci-lint",), "js": ("oxlint",), "css": ("oxlint",),
                   "swift": ("swiftlint", "swiftc", "sourcekitd"), "rust": ("cargo",)}
 PY_NATIVE = {"function_lines", "type_lines", "file_lines", "nested_ternary"}  # Python's own parser measures these
@@ -345,21 +349,24 @@ def note_tool(note: str) -> str:
 
 
 def names_of(entry: dict) -> Tuple[str, ...]:
-    """The names a note must mention to be about the tool that found `entry`. A smell comes from the measurement
-    of its file's language, from the tool of its rule where that is another (jscpd, dependency-cruiser), or from a
-    scan that ran out of time."""
-    tool = str(entry.get("tool") or "")
-    if tool != "smells":
-        return NOTE_NAMES.get(tool, (tool,))
-    lang = lang_of(Path(str(entry.get("file") or ""))) or ""
-    own = () if lang == "py" and entry.get("rule") in PY_NATIVE else LANGUAGE_TOOLS.get(lang, ())
-    return (*own, "smells", "scan", *TOOLS_OF_RULE.get(str(entry.get("rule")), ()))
+    """The names a note must mention to be about the tool that found `entry`. A smell names the tool that read it
+    (`by`); an older one's is told by its file's language and its rule."""
+    tool, rule = str(entry.get("tool") or ""), str(entry.get("rule"))
+    if tool == "smells" and not entry.get("by"):
+        lang = lang_of(Path(str(entry.get("file") or ""))) or ""
+        own = () if lang == "py" and rule in PY_NATIVE else LANGUAGE_TOOLS.get(lang, ())
+        return (*own, *TOOLS_OF_RULE.get(rule, ()))
+    found = str(entry["by"]) if tool == "smells" else tool
+    return (*NOTE_NAMES.get(found, (found,)), *ALSO_READ.get((found, rule), ()))
 
 
 def covers(note: str, entry: dict) -> bool:
-    """Whether the note of a tool that gave no verdict is about the tool that found `entry`."""
-    text = note.split(":", 1)[1].lower()
-    return any(re.search(r"\b" + re.escape(name), text) for name in names_of(entry))
+    """Whether the note of a tool that gave no verdict is about the tool that found `entry`. A measuring of smells that
+    broke off is about every smell, as the tools lean on one another: a length needs the comments ast-grep tells. A
+    tool that is missing is missing the next time too, so only what it reads itself waits for it."""
+    kind, text = note.lower().split(":", 1)
+    names = names_of(entry) + (("smells", "scan") if entry.get("tool") == "smells" and kind != "missing" else ())
+    return any(re.search(r"\b" + re.escape(name), text) for name in names)
 
 
 # ---------------------------------------------------------------- the turn summary

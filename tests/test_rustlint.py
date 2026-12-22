@@ -38,7 +38,7 @@ class RustMessageTest(BroomCase):
     def found(self, source: str, *rows: str) -> list:
         (self.tmp / "src").mkdir(exist_ok=True)
         (self.tmp / "src/lib.rs").write_text(source)
-        found = rust_messages(self.tmp, self.tmp, "\n".join(rows), SOFT)
+        found = rust_messages(self.tmp, self.tmp, "\n".join(rows), SOFT, [])
         return [(f.metric, f.line, f.key, f.value) for f in found]
 
     def test_a_size_comes_from_the_message_and_the_name_from_the_line_of_the_function(self) -> None:

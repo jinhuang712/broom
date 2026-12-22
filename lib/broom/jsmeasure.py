@@ -78,7 +78,8 @@ def run_oxlint(r: Reader, exe: str, name: str, config: dict, rels: List[str]) ->
     cfg.write_text(json.dumps(config))
     done = run([exe, "-c", str(cfg), "-f", "json", "--no-error-on-unmatched-pattern", *rels], r.root,
                timeout=TOOL_TIMEOUT)
-    return r.json(done, {}, FINISHED, "oxlint").get("diagnostics", [])
+    r.tool = "oxlint"
+    return r.json(done, {}, FINISHED).get("diagnostics", [])
 
 
 LENGTHS = ("function_lines", "type_lines")  # broom counts these in code lines, over the lines oxlint labels

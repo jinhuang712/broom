@@ -19,7 +19,9 @@ from .gitutil import run
 from .state import DEFAULTS
 
 SG_CONFIG = DEFAULTS / "sg" / "sgconfig.yml"
-MISSING = "missing:ast-grep (brew install ast-grep)"
+AST_GREP = "ast-grep"
+MISSING = f"missing:{AST_GREP} (brew install ast-grep)"
+CANT_PARSE = "can't parse"  # in the note on a region of one file that a parser can't read, which its tool outlives
 UNPARSED = "unparsed"  # the smell of each `*-unparsed` rule: a region of a file the grammar can't read
 Span = Tuple[int, int]  # a first and a last line, 1-based
 
@@ -79,14 +81,14 @@ def matches(root: Path, rels: List[str], notes: List[str], timeout: float, rules
     failure gives nothing and a note."""
     if not rels:
         return []
-    exe = shutil.which("ast-grep")
+    exe = shutil.which(AST_GREP)
     if not exe:
         notes.append(MISSING)
         return []
     rc, out, err = run([exe, "scan", *rules.args(), "--json=stream", "--include-metadata", *rels], root,
                        timeout=timeout)
     if rc is None:
-        notes.append("timeout:ast-grep reading the syntax tree")
+        notes.append(f"timeout:{AST_GREP} measuring smells, as it read the syntax tree")
         return []
     found: List[Match] = []
     for raw in out.split("\n"):  # not splitlines: JSON leaves a U+2028 or a U+0085 in a match's text as it is
@@ -95,7 +97,7 @@ def matches(root: Path, rels: List[str], notes: List[str], timeout: float, rules
         except (ValueError, TypeError, AttributeError):
             continue
     if rc not in (0, 1) and not found:
-        notes.append(f"failed:ast-grep failed: {(err or out).strip()[:120]}")
+        notes.append(f"failed:{AST_GREP} failed measuring smells: {(err or out).strip()[:120]}")
     return found
 
 
@@ -113,7 +115,7 @@ def parsed(found: Dict[str, List[Match]], notes: List[str]) -> Dict[str, List[Ma
     for rel, ms in found.items():
         broken = [(m.line, m.end) for m in ms if m.smell == UNPARSED]
         if broken:
-            notes.append(f"ast-grep can't parse {rel} from line {broken[0][0]}: smells there go unmeasured")
+            notes.append(f"{AST_GREP} {CANT_PARSE} {rel} from line {broken[0][0]}: smells there go unmeasured")
             found[rel] = [m for m in ms if m.smell != UNPARSED and not inside(m.line, broken)]
     return found
 

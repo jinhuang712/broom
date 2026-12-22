@@ -98,7 +98,7 @@ def still_there(row: dict, file: Path, now: dict) -> bool:
     check again has nothing to compare with); else, for a line written before spots, by file, tool and rule alone; or
     a check that didn't run covers it."""
     group = (str(file), row.get("tool"), row.get("rule"))
-    entry = {"file": str(file), "tool": row.get("tool"), "rule": row.get("rule")}
+    entry = {"file": str(file), "tool": row.get("tool"), "rule": row.get("rule"), "by": row.get("by")}
     if row["key"] in now["keys"] or any(ledger.covers(n, entry) for n in now["skipped"]):
         return True
     if row.get("spot"):

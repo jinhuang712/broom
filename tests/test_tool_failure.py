@@ -4,17 +4,25 @@ tool works."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import unittest
+import uuid
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import NamedTuple
+from unittest import mock
 
 from support import BROOM, HAS_GO, BroomCase
 
 from broom.gate import note_text
 from broom.langlint import check_go, check_rust
-from broom.ledger import SKIP_PREFIXES
+from broom.ledger import OUTCOME_EVENTS, SKIP_PREFIXES
+from broom.realtree import rust_messages
+from broom.rustcycles import rust_import_cycles
+from broom.syntax import MISSING
+from broom.touched import function_spans
 
 HAS_CARGO = shutil.which("cargo-clippy") is not None
 CRATE = '[package]\nname = "a"\nversion = "0.1.0"\nedition = "2021"\n'
@@ -66,6 +74,17 @@ TOOLS = (
 )
 
 
+def try_commit(case: BroomCase, r: Path, env: dict) -> tuple:
+    """One try of a commit in the repo `r`, a session of its own, with the tools of `env`: whether it was denied, what
+    was said, and what the hook wrote to stderr. The environment is the caller's, so tries can run side by side."""
+    data = {"session_id": r.name, "cwd": str(r), "hook_event_name": "PreToolUse", "tool_name": "Bash",
+            "tool_use_id": uuid.uuid4().hex, "tool_input": {"command": "git commit -m x"}}
+    done = subprocess.run([str(BROOM), "hook", "commit"], input=json.dumps(data), capture_output=True, text=True, env=env)
+    said = json.loads(done.stdout or "{}")
+    denied = case.denied(said)
+    return bool(denied), denied or said.get("hookSpecificOutput", {}).get("additionalContext", ""), done.stderr
+
+
 class ToolFailureTest(BroomCase):
     def commits(self, tool: Tool) -> list:
         """Three tries of one commit: the tool finds something, then it fails, then it works again. Each as whether the
@@ -84,18 +103,12 @@ class ToolFailureTest(BroomCase):
         (r / tool.file).write_text(tool.files[tool.file].rstrip("\n") + " \n")
         self.sh(r, "git", "add", "-A")
         out = []
-        for n, breaks in enumerate((False, True, False)):
+        for breaks in (False, True, False):
             if breaks:
                 broken.touch()
             else:
                 broken.unlink(missing_ok=True)
-            data = {"session_id": r.name, "cwd": str(r), "hook_event_name": "PreToolUse", "tool_name": "Bash",
-                    "tool_use_id": f"{r.name}-{n}", "tool_input": {"command": "git commit -m x"}}
-            done = subprocess.run([str(BROOM), "hook", "commit"], input=json.dumps(data), capture_output=True, text=True,
-                                  env=env)
-            said = json.loads(done.stdout or "{}")
-            spec = said.get("hookSpecificOutput", {})
-            out.append((bool(self.denied(said)), spec.get("additionalContext", "") or self.denied(said), done.stderr))
+            out.append(try_commit(self, r, env))
         rows = [json.loads(x) for x in (r / ".broom/ledger.jsonl").read_text().splitlines()]
         return [*out, [x["event"] for x in rows if x["event"] in ("fix", "pass") or x.get("note", "").startswith("failed:")]]
 
@@ -135,6 +148,91 @@ class ToolFailureTest(BroomCase):
             (r / "b/b.go").write_text(f"package b\n\n{source}")
             notes = [n for n in check_go(r, [r / "a.go"], r)[1] if "go vet" in n]
             self.assertEqual([n.startswith("failed:go vet failed in") for n in notes], [True] if failed else [], source)
+
+
+class Smelly(NamedTuple):
+    """A smell only ast-grep reads: the repo's files, the file that gets it, and its text then."""
+
+    files: dict
+    file: str
+    text: str
+
+
+SMELLY = {
+    "bool_params": Smelly(JS, "a.ts", "/** Does. */\nexport function f(on: boolean, n: number): number {\n  return on ? n : 0;\n}\n"),
+    "skipped_test": Smelly(JS, "a.test.ts", 'it.skip("a", () => {\n  expect(1).toBe(1);\n});\n'),
+    "globals": Smelly({"src/lib.rs": "//! A.\n"}, "src/lib.rs", "//! A.\nstatic mut STATE: i32 = 0;\n"),
+    "import_cycle": Smelly({"src/lib.rs": "mod b;\nmod c;\n", "src/b.rs": "use crate::c::C;\n"}, "src/c.rs",
+                           "use crate::b::B;\n"),
+}
+NO_OXLINT_FINDINGS = "echo '{\"diagnostics\": []}'"
+
+
+@unittest.skipUnless(shutil.which("ast-grep"), "ast-grep missing")
+class SmellToolFailureTest(BroomCase):
+    def outcomes(self, r: Path) -> list:
+        """What the ledger says became of the findings in `r`: the event and the rule of each."""
+        rows = [json.loads(x) for x in (r / ".broom/ledger.jsonl").read_text().splitlines()]
+        return [(x["event"], x["rule"], x.get("by")) for x in rows if x["event"] in OUTCOME_EVENTS]
+
+    def tries(self, rule: str, broken: str) -> tuple:
+        """Three tries of a commit that adds the smell `rule`, ast-grep `broken` (a script, none for a missing one) at the
+        second, and the outcomes on record then. The text differs each time, so nothing measured before stands in."""
+        files, file, text = SMELLY[rule]
+        r = self.repo({**files, ".broom.json": '{"format_on": "off"}'})
+        works = self.fake_path(keep=("ast-grep",), fakes={"oxlint": NO_OXLINT_FINDINGS})
+        breaks = self.fake_path(fakes={"oxlint": NO_OXLINT_FINDINGS, **({"ast-grep": broken} if broken else {})})
+        said = []
+        for n, env in enumerate((works, breaks, works)):
+            (r / file).write_text(f"{text}// try {n}\n")
+            self.sh(r, "git", "add", "-A")
+            said.append(try_commit(self, r, env))
+        return said, self.outcomes(r)
+
+    def test_a_smell_ast_grep_reads_stays_open_while_ast_grep_gives_no_verdict(self) -> None:
+        cases = [(rule, how) for rule in SMELLY for how in (f"echo 'error: {WHY}' >&2; exit 101", "")]
+        with ThreadPoolExecutor(4) as pool:
+            for (rule, how), (said, outcomes) in zip(cases, pool.map(lambda c: self.tries(*c), cases)):
+                with self.subTest(rule, ast_grep="fails" if how else "missing"):
+                    self.assertEqual([denied for denied, *_ in said], [True, False, True], said)
+                    self.assertIn(WHY if how else "brew install ast-grep", said[1][1])
+                    self.assertEqual(set(outcomes), {("block", rule, "ast-grep")}, "no fix is on record")
+
+    def test_a_tool_that_failed_on_the_base_alone_stops_nothing_and_passes_nothing(self) -> None:
+        """The tool fails on the base's text. An old smell would read as new, and a new one can't be told from it: the
+        commit goes ahead with a note, and the same content is stopped on the new one once the tool works."""
+        ts, wide = SMELLY["bool_params"].text, "def {}(a, b, c, d, e, f, g, h, i):\n    return a\n"
+        cases = {"ast-grep": ("a.ts", "//", ts, ts.replace("f(on", "g(on")),
+                 "ruff": ("a.py", "#", wide.format("f"), "\n\n" + wide.format("g"))}
+        for tool, (file, mark, old, new) in cases.items():
+            if not shutil.which(tool):
+                continue
+            with self.subTest(tool):
+                r = self.repo({"package.json": "{}", file: f"{mark} base-text\n{old}",
+                               ".broom.json": '{"format_on": "off", "smells_off": ["missing_docs"]}'})
+                broken = (f"if /usr/bin/grep -rqs base-text . --include={file}; then echo 'error: {WHY}' >&2; exit 101; fi\n"
+                          f'exec {shutil.which(tool)} "$@"')
+                keep, fakes = ("ast-grep", "ruff"), {"oxlint": NO_OXLINT_FINDINGS}
+                (r / file).write_text(f"{mark} now\n{old}{new}")
+                self.sh(r, "git", "add", "-A")
+                denied, said, _ = try_commit(self, r, self.fake_path([t for t in keep if t != tool], {**fakes, tool: broken}))
+                self.assertFalse(denied, said)
+                self.assertIn(f"{tool} smells not compared, as it failed measuring the base", said)
+                denied, said, _ = try_commit(self, r, self.fake_path(keep, fakes))
+                self.assertTrue(denied, "what was not compared is not passed")
+                self.assertNotIn("2 more", said, "the old one is old")
+
+    def test_what_a_failed_ast_grep_leaves_out_of_the_real_tree_is_noted(self) -> None:
+        r = self.repo({**SMELLY["import_cycle"].files, "src/c.rs": SMELLY["import_cycle"].text})
+        rows = [json.dumps({"message": {"code": {"code": "unused_variables"}, "message": "unused variable: `x`", "spans": [
+            {"is_primary": True, "file_name": "src/b.rs", "line_start": 1}]}})]
+        with mock.patch.dict(os.environ, {"PATH": self.fake_path()["PATH"]}):
+            for read in (lambda notes: rust_import_cycles(r, ["src/c.rs"], notes),
+                         lambda notes: rust_messages(r, r, rows[0], {}, notes),
+                         lambda notes: function_spans(r, ["src/c.rs"], notes)):
+                notes: list = []
+                self.assertFalse(read(notes))
+                self.assertEqual(notes, [MISSING])
 
 
 if __name__ == "__main__":

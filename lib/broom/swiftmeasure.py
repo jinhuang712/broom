@@ -17,7 +17,7 @@ from .smell import nothing_key
 from .swiftcalls import broad_asserts, empty_tests, file_smells, unused_private
 from .swiftcomments import commented_code
 from .swiftkit import MISSING as SOURCEKIT_MISSING
-from .swiftkit import SwiftFile, library, open_text
+from .swiftkit import UNREAD, SwiftFile, library, open_text
 from .swifttree import Tree, children, kind, name_of, parse, walk
 from .testrot import TEST_FILE
 from .toolchain import SWIFT_EXTS
@@ -211,11 +211,12 @@ def swift_text(r: Reader, rels: List[str], lim: Limits) -> Dict[str, List[Tuple[
     sources = {rel: open_text((r.root / rel).read_text(errors="replace")) for rel in rels}
     unread = [rel for rel, source in sources.items() if source is None]
     if unread:
-        r.notes.append(SOURCEKIT_MISSING if library() is None else
-                       f"sourcekitd didn't read {', '.join(unread)}, so its calls, parameters and comments aren't read")
+        r.notes.append(SOURCEKIT_MISSING if library() is None else UNREAD.format(", ".join(unread)))
+    r.tool = "swiftc"
     for tree in trees.values():
         tree_smells(r, tree, lim, sources.get(tree.rel))
     kept = len(r.rows)
+    r.tool = "sourcekitd"
     for rel, source in sources.items():
         if source is not None:
             test = [(line, "broad_test_asserts") for line in broad_asserts(source)] if TEST_FILE.search(rel) else []

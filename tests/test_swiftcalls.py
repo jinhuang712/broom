@@ -61,7 +61,7 @@ class SwiftCallsTest(SourceKitCase):
                    "// swift" + "lint:disable force_cast", 'let t = "swift' + 'lint:disable force_cast"',
                    "final class ATests: XCTestCase {", '    func testA() throws { throw XCTSkip("x") }',
                    "    func testB() throws { try XCTSkipIf(true) }", "}")
-        rows = skip_rows({"Tests/ATests.swift": src, "Sources/A.swift": src})
+        rows = skip_rows({"Tests/ATests.swift": src, "Sources/A.swift": src}, [])
         self.assertEqual([(r.rel, r.line) for r in rows], [("Tests/ATests.swift", 7)])
         facts = scan("Tests/ATests.swift", "swift", src)
         self.assertEqual((facts.cases, facts.skipped, facts.todos, len(facts.suppressions)), (2, 2, [2], 1))

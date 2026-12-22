@@ -28,13 +28,13 @@ class CycleTest(BroomCase):
     def test_a_child_that_uses_its_parent_is_a_file_cycle_and_not_a_folder_one(self) -> None:
         r = self.repo({"src/lib.rs": "pub mod a;\n", "src/a.rs": "pub mod b;\npub use self::b::B;\n",
                        "src/a/b.rs": "use super::*;\npub struct B;\n"})
-        self.assertEqual(rust_import_cycles(r, ["src/a/b.rs"]), [("src/a/b.rs", 1)])
-        self.assertEqual(rust_folder_cycles(r, ["src/a/b.rs"]), [])
+        self.assertEqual(rust_import_cycles(r, ["src/a/b.rs"], []), [("src/a/b.rs", 1)])
+        self.assertEqual(rust_folder_cycles(r, ["src/a/b.rs"], []), [])
 
     def test_another_crate_and_test_code_lead_nowhere(self) -> None:
         r = self.repo({"src/lib.rs": "pub mod a;\nuse serde::a;\n",
                        "src/a.rs": "#[cfg(test)]\nmod tests {\n    use crate::*;\n}\n"})
-        self.assertEqual(rust_import_cycles(r, ["src/lib.rs", "src/a.rs"]), [])
+        self.assertEqual(rust_import_cycles(r, ["src/lib.rs", "src/a.rs"], []), [])
 
 
 if __name__ == "__main__":

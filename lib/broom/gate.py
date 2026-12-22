@@ -67,11 +67,13 @@ def key_of(file: Path, tool: str, rule: str, msg: str, text: str) -> str:
 
 
 def issue_entry(i: Issue) -> Dict[str, object]:
-    """The finding as a dict stamped with the time, for the baseline and commit record; `grown_from` if set."""
+    """The finding as a dict stamped with the time, for the baseline and commit record; `grown_from` and `by` if set."""
     entry: Dict[str, object] = {"t": time.time(), "file": str(i.file), "line": i.line, "tool": i.tool,
                                 "rule": i.rule, "msg": i.msg}
     if i.grown_from is not None:
         entry["grown_from"] = i.grown_from  # `broom known --accept` leaves it out
+    if i.by:
+        entry["by"] = i.by  # which tool must run for the finding to be gone (ledger.covers)
     return entry
 
 

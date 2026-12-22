@@ -20,6 +20,7 @@ class Issue:
     hard: bool = False  # compile/type error: counts outside the changed lines and files
     severe: bool = False  # a code smell past its hard limit: it blocks like a type error
     grown_from: Optional[int] = None  # a severe smell that was past the hard limit and grew: its old size; no accepting
+    by: str = ""  # a smell's: the tool that read it, as its notes name it
 
 
 Findings = Tuple[List[Issue], List[str]]

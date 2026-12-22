@@ -34,7 +34,7 @@ from .gitutil import ChangedLines, git, renamed, run_bytes
 from .maintained import Maintained, generated, generated_among
 from .imports import import_lines
 from .measure import SMELL_EXTS, Limits, Raw
-from .reading import measurer_of
+from .ledger import note_tool
 from .realtree import Budget, Found, find_in_real_tree
 from .rowcache import RowCache
 from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, mark_test_shape, passed_limit
@@ -44,6 +44,7 @@ from .touched import old_smells, touched, touches
 from .toolchain import GO_EXTS, JS_EXTS, PY_EXTS, RS_EXTS, SWIFT_EXTS
 
 GIT_TIMEOUT = 60
+NO_VERDICT = ("timeout:", "failed:")  # a note of a run that broke off; a missing tool is missing on both sides
 
 TOLD_SHOWN = 10  # the smells a message that stops nothing names before "and N more"
 NIT_KINDS = 3  # how many kinds of smell a nit message gives the fix of
@@ -326,13 +327,14 @@ def drop_import_growth(rows: List[Raw], now: Dict[str, str], before: Optional[Di
 
 
 def comparable(now: List[Raw], old_notes: List[str], notes: List[str]) -> List[Raw]:
-    """The rows of `now` a base can be compared with. A measurer that failed or ran out of time on the base alone (a
-    note of the base's measuring that the change's lacks) found nothing there, so what it finds now would all read
-    as new: its rows are left out, and a note says so."""
-    blind = {n: measurer_of(n) for n in old_notes if n not in notes}
-    blind = {n: tool for n, tool in blind.items() if any(r.tool == tool for r in now)}
-    notes += [f"{tool} not compared, as it failed measuring the base: {note_text(n)}" for n, tool in blind.items()]
-    return [r for r in now if r.tool not in blind.values()]
+    """The rows of `now` a base can be compared with. A tool that failed or ran out of time on the base (`old_notes`,
+    of its measuring) found nothing there or a part, so what it finds now would read as new: its rows are left out, and
+    a note says so. It is the note of a check with no verdict: what is left out is neither passed nor fixed."""
+    blind = {note_tool(n): n for n in old_notes if n.startswith(NO_VERDICT)}
+    for tool, n in blind.items():  # one that failed on both sides alike has said so, and found nothing to leave out
+        if now and (n not in notes or any(r.tool == tool for r in now)):
+            notes.append(f"failed:{tool} smells not compared, as it failed measuring the base: {note_text(n)}")
+    return [r for r in now if r.tool not in blind]
 
 
 def with_skips(rows: Optional[List[Raw]], texts: Optional[Dict[str, str]], notes: List[str]) -> Optional[List[Raw]]:
@@ -365,7 +367,7 @@ def find_smells(repo: Path, files: List[Path], base: Optional[str],
             find_clones, repo, base, lim.measured["duplicate_lines"][0] + 1, keep.clone_skips(), notes)
         unused = None if DEAD_CODE in off else pool.submit(dead_code, repo, keep, notes)
         unmeasured = [] if base else None  # a base with no file at it makes every row new; no base, a sweep
-        old_rows = with_skips(before.result() if before else unmeasured, old_text, notes)
+        old_rows = with_skips(before.result() if before else unmeasured, old_text, old_notes)
         rows_now = comparable(drop_import_growth(now.result(), now_text, old_text, notes) + skip_rows(now_text, notes),
                               old_notes, notes)
         found = compare(rows_now, old_rows, lim, repo, off)

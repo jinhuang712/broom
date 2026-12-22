@@ -17,7 +17,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from .reading import TOOL_TIMEOUT, Limits, Reader
 from .setters import camel_setter
 from .smell import nothing_key
-from .syntax import Match, Rules, Span, by_file, matches, parsed
+from .syntax import AST_GREP, Match, Rules, Span, by_file, matches, parsed
 from .testrot import TEST_FILE
 
 TYPE_LINES = "type_lines"
@@ -57,6 +57,7 @@ def go_text(r: Reader, rels: List[str], lim: Limits) -> Dict[str, List[Span]]:
     dropped `recover()`, a debug print and, in a test file, an assertion that any error passes or a test that
     asserts nothing. Give the lines each setter takes, per file, whose boolean parameters are no flag. Without
     ast-grep, a note and none of these rows; what lies in a region the grammar can't read is left out, with a note."""
+    r.tool = AST_GREP
     per_file = parsed(by_file(matches(r.root, rels, r.notes, TOOL_TIMEOUT, GO_RULES), rels), r.notes)
     found = [m for ms in per_file.values() for m in ms]
     package = packages(found)

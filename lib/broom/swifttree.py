@@ -17,6 +17,7 @@ from typing import Dict, Iterator, List, Optional, Tuple
 from .gitutil import run
 from .reading import TOOL_TIMEOUT
 from .swiftkit import Lines
+from .syntax import CANT_PARSE
 
 MISSING = "missing:swiftc (it comes with Xcode or a Swift toolchain), so Swift's nesting, catches, ternaries, " \
           "globals and commented-out code aren't measured"
@@ -148,7 +149,7 @@ def tree_of(root: Path, raw: dict, errors: List[int], notes: List[str]) -> Tuple
         hit = [n for n in errors if span and span[0] <= n <= span[1]]
         if hit:
             tree.bad.append(span)
-            notes.append(f"swiftc can't parse {rel}:{hit[0]}, so broom reads no smell in lines {span[0]}-{span[1]}")
+            notes.append(f"swiftc {CANT_PARSE} {rel}:{hit[0]}, so broom reads no smell in lines {span[0]}-{span[1]}")
         else:
             tree.items.append(item)
     tree.bad += [(n, n) for n in errors if not tree.unread(n)]
@@ -175,6 +176,6 @@ def parse(root: Path, rels: List[str], notes: List[str], timeout: float = TOOL_T
         for m in ERROR.finditer(err):
             errors.setdefault(m[1], []).append(int(m[2]))
         trees.update(tree_of(root, raw, errors.get(str(raw.get("filename")), []), notes) for raw in split_trees(out))
-        notes += [f"swiftc's tree of {rel} couldn't be read, so broom reads no smell in it from the tree"
+        notes += [f"failed:swiftc gave no tree of {rel} that can be read, so no smell in it is read from the tree"
                   for rel in batch if rel not in trees]
     return trees

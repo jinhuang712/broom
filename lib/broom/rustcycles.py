@@ -61,10 +61,12 @@ def absolute(here: Tuple[str, ...], path: List[str]) -> List[str]:
 
 
 class RustGraph(ImportGraph):
-    """The `use` statements of a repo's Rust files, read as they are asked for."""
+    """The `use` statements of a repo's Rust files, read as they are asked for; what keeps ast-grep from it goes to
+    `notes`."""
 
-    def __init__(self, repo: Path, files: List[str]) -> None:
+    def __init__(self, repo: Path, files: List[str], notes: List[str]) -> None:
         super().__init__(repo, [])
+        self.notes = notes
         self.uses: Optional[Dict[str, List[Match]]] = None
         self.modules: Dict[Module, str] = {}
         for rel in sorted(files):  # lib.rs before main.rs: the crate root of a crate that has both
@@ -91,7 +93,7 @@ class RustGraph(ImportGraph):
     def paths(self, rel: str) -> List[Match]:
         """The `use` paths and test items of the file `rel`, read with every module's in one pass of ast-grep."""
         if self.uses is None:
-            self.uses = rust_tree(self.repo, sorted(set(self.modules.values())), [], USE_RULES)
+            self.uses = rust_tree(self.repo, sorted(set(self.modules.values())), self.notes, USE_RULES)
         return self.uses.get(rel, [])
 
     def _read(self, rel: str) -> List[Edge]:
@@ -107,29 +109,29 @@ class RustGraph(ImportGraph):
         return sorted(out)
 
 
-def rust_graph(repo: Path, rels: List[str]) -> Tuple[Optional[RustGraph], List[str], List[str]]:
+def rust_graph(repo: Path, rels: List[str], notes: List[str]) -> Tuple[Optional[RustGraph], List[str], List[str]]:
     """The graph of the repo's Rust files, all of them, and the changed ones among `rels`; no graph when none is."""
     changed = [rel for rel in rels if rel.endswith(".rs")]
     listing = git(["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.rs"], repo) if changed else None
     if not listing:
         return None, [], []
     files = [f for f in listing.splitlines() if f]
-    return RustGraph(repo, files), files, changed
+    return RustGraph(repo, files, notes), files, changed
 
 
-def rust_import_cycles(repo: Path, rels: List[str]) -> List[Place]:
+def rust_import_cycles(repo: Path, rels: List[str], notes: List[str]) -> List[Place]:
     """(file, line) of each `use` in the Rust files `rels` that leads back to the file."""
-    graph, _, changed = rust_graph(repo, rels)
+    graph, _, changed = rust_graph(repo, rels, notes)
     if not graph:
         return []
     return [(rel, line) for rel in changed for line, target in graph.edges(rel) if graph.reaches(target, rel)]
 
 
-def rust_folder_cycles(repo: Path, rels: List[str]) -> List[Place]:
+def rust_folder_cycles(repo: Path, rels: List[str], notes: List[str]) -> List[Place]:
     """The `use` statements in the Rust files `rels` that lead into another folder, which leads back to this one.
     A module's folder is the one its children live in: `src/a.rs` belongs with `src/a/` when there is one, as
     `src/a/mod.rs` does, so a child that uses its parent stays inside one folder."""
-    graph, files, changed = rust_graph(repo, rels)
+    graph, files, changed = rust_graph(repo, rels, notes)
     if not graph:
         return []
     dirs = {folder_of(f) for f in files}

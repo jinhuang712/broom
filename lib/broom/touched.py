@@ -53,20 +53,20 @@ def span_around(spans: Spans, line: int) -> Optional[Tuple[int, int]]:
     return max(inside) if inside else None
 
 
-def function_spans(repo: Path, rels: List[str]) -> Dict[str, List[Tuple[int, int]]]:
+def function_spans(repo: Path, rels: List[str], notes: List[str]) -> Dict[str, List[Tuple[int, int]]]:
     """The functions of the files `rels` outside Python, from their syntax trees; a file ast-grep can't read has none,
-    so it tells no touch."""
+    so it tells no touch, and a run that failed leaves a note."""
     out: Dict[str, List[Tuple[int, int]]] = {}
-    for m in matches(repo, rels, [], TOOL_TIMEOUT, SPAN_RULES) if rels else []:
+    for m in matches(repo, rels, notes, TOOL_TIMEOUT, SPAN_RULES) if rels else []:
         out.setdefault(m.file, []).append((m.line, m.end))
     return out
 
 
-def go_type_pieces(repo: Path, rels: List[str]) -> Dict[Tuple[str, str], List[Tuple[int, int]]]:
+def go_type_pieces(repo: Path, rels: List[str], notes: List[str]) -> Dict[Tuple[str, str], List[Tuple[int, int]]]:
     """The lines each Go type of the files `rels` takes there, by file and name: its declaration and each method on it.
-    A file ast-grep can't read has none, so it tells no touch."""
+    A file ast-grep can't read has none, so it tells no touch, and a run that failed leaves a note."""
     out: Dict[Tuple[str, str], List[Tuple[int, int]]] = {}
-    for m in matches(repo, rels, [], TOOL_TIMEOUT, GO_TYPE_RULES) if rels else []:
+    for m in matches(repo, rels, notes, TOOL_TIMEOUT, GO_TYPE_RULES) if rels else []:
         out.setdefault((m.file, m.caught.get("NAME", "")), []).append((m.line, m.end))
     return out
 
@@ -116,19 +116,19 @@ def changed_code(lines: Optional[Set[int]], code: Optional[Set[int]]) -> Optiona
     return lines if lines is None or code is None else lines & code
 
 
-def touched(old: List[Smell], base: str, texts: Dict[str, str], code: Optional[CodeLines] = None) -> List[Smell]:
+def touched(old: List[Smell], base: str, texts: Dict[str, str], code: CodeLines) -> List[Smell]:
     """Those of the `old` smells whose unit the files' changes since `base` touch. `texts` holds each file's current
-    source by path, which Python's functions are found in; `code` gives those files' code lines, read here when the
-    caller has none."""
+    source by path, which Python's functions are found in; `code` gives those files' code lines, and its notes take
+    those of reading the functions elsewhere."""
     if not old:
         return []
     changed = ChangedLines(base)
     placed = [(s, str(s.file.relative_to(s.repo))) for s in old]
-    lines = (code or CodeLines(texts, [])).of(rel for s, rel in placed if s.metric != FILE)
+    lines = code.of(rel for s, rel in placed if s.metric != FILE)
     elsewhere = sorted({rel for s, rel in placed if s.metric in IN_FUNCTION and Path(rel).suffix not in PY_EXTS})
-    spans = function_spans(old[0].repo, elsewhere)
+    spans = function_spans(old[0].repo, elsewhere, code.notes)
     go_types = sorted({rel for s, rel in placed if s.metric == "type_lines" and Path(rel).suffix in GO_EXTS})
-    pieces = go_type_pieces(old[0].repo, go_types)
+    pieces = go_type_pieces(old[0].repo, go_types, code.notes)
     return [s for s, rel in placed
             if touches(s, changed_code(changed.get(s.file), lines.get(rel)), texts.get(rel, ""),
                        spans.get(rel, []) if rel in elsewhere else None,

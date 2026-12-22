@@ -18,7 +18,7 @@ from .gitutil import run
 from .gomeasure import go_text
 from .pyasserts import empty_tests
 from .jsmeasure import measure_js
-from .reading import TOOL_TIMEOUT, Limits, Raw, Reader, match, number, quoted_name
+from .reading import BROOM, TOOL_TIMEOUT, Limits, Raw, Reader, match, number, quoted_name
 from .rustmeasure import rust_text
 from .setters import snake_setter
 from .smell import nothing_key
@@ -153,7 +153,8 @@ def measure_python(r: Reader, rels: List[str], lim: Limits, _start: Path) -> Non
            "--config", f"lint.mccabe.max-complexity={lim['complexity'][0]}",
            "--config", f"lint.pylint.max-args={lim['params'][0]}",
            "--config", f"lint.pylint.max-nested-blocks={lim['nesting'][0]}", *rels]
-    for d in r.json(run(cmd, r.root, timeout=TOOL_TIMEOUT), [], FINISHED, "ruff"):
+    r.tool = "ruff"
+    for d in r.json(run(cmd, r.root, timeout=TOOL_TIMEOUT), [], FINISHED):
         metric = RUFF_METRICS.get(d.get("code") or "")
         msg = d.get("message", "")
         spot = (r.rel(d.get("filename", "")), int(d["location"]["row"]), int(d["location"].get("column") or 0))
@@ -255,7 +256,8 @@ def measure_go(r: Reader, rels: List[str], lim: Limits, _start: Path) -> None:
     env = {"GOLANGCI_LINT_CACHE": str(r.root.parent / f"{r.root.name}-gocache")}
     done = run([exe, "run", "--allow-parallel-runners", "-c", str(cfg), "--output.json.path", "stdout",
                 "--output.text.path", "stderr", "--show-stats=false", "./..."], r.root, timeout=TOOL_TIMEOUT, env=env)
-    for d in (r.json(done, {}, FINISHED, "golangci-lint") or {}).get("Issues") or []:
+    r.tool = "golangci-lint"
+    for d in (r.json(done, {}, FINISHED) or {}).get("Issues") or []:
         read = golangci_read(d.get("FromLinter", ""), d.get("Text", ""))
         pos = d.get("Pos") or {}
         rel, line = r.rel(pos.get("Filename", "")), int(pos.get("Line", 0))
@@ -293,7 +295,8 @@ def measure_swift(r: Reader, rels: List[str], lim: Limits, _start: Path) -> None
     cfg.write_text(swiftlint_config(lim))
     done = run([exe, "lint", "--quiet", "--config", str(cfg), "--reporter", "json", *rels], r.root,
                timeout=TOOL_TIMEOUT)
-    for d in r.json(done, [], binary="swiftlint"):
+    r.tool = "swiftlint"
+    for d in r.json(done, []):
         rule = d.get("rule_id", "")
         metric = SWIFTLINT_METRICS.get(rule)
         if metric:
@@ -325,13 +328,13 @@ def measure(root: Path, contents: Dict[str, str], lim: Limits, start: Path, note
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    reader = Reader(root, "broom", notes)
+    reader = Reader(root, BROOM, notes)
     reader.code = {rel: sorted(lines) for rel, lines in code_lines(contents, notes, root).items()}
     measure_files(reader, list(contents), lim)
     for exts, fn in MEASURES:
         rels = [rel for rel in contents if Path(rel).suffix in exts]
         if rels:
-            reader.tool = fn.__name__.replace("measure_", "")
+            reader.tool = BROOM  # until the measurer runs a tool, which it names
             fn(reader, rels, lim, start)
     return reader.rows
 

@@ -220,6 +220,19 @@ class RecordTest(LedgerCase):
         self.assertTrue(ledger.covers("timeout:ruff measuring smells", size))
         self.assertTrue(ledger.covers("missing:golangci-lint (brew install golangci-lint)", go))
 
+    def test_a_smell_whose_record_names_its_tool_waits_for_that_one(self) -> None:
+        smell = {"file": "a.ts", "tool": "smells", "rule": "bool_params", "by": "ast-grep"}
+        no_oxlint = "missing:oxlint (npm i -g oxlint), so TS/JS smells aren't measured"
+        for note, waits in (("missing:ast-grep (brew install ast-grep)", True), (no_oxlint, False),
+                            ("failed:ast-grep failed measuring smells: no", True), ("missing:cargo", False),
+                            ("timeout:oxlint measuring smells", True)):  # the tools lean on one another
+            self.assertEqual(ledger.covers(note, smell), waits, note)
+        self.assertTrue(ledger.covers(no_oxlint, {**smell, "by": "oxlint"}))
+        self.assertTrue(ledger.covers("missing:cargo", {**smell, "by": "clippy"}))
+        self.assertTrue(ledger.covers("missing:ast-grep (x)", {**smell, "by": "clippy", "rule": "unused_params"}),
+                        "the tree tells a parameter from the other variables")
+        self.assertFalse(ledger.covers("missing:swiftc, so broom reads no smell", {**smell, "by": "broom"}))
+
     def test_the_time_of_each_check_is_noted_for_a_hook_and_not_otherwise(self) -> None:
         tool = ("ruff:/x", lambda: ([], []))
         with mock.patch.object(checks, "plan", return_value=[tool]):

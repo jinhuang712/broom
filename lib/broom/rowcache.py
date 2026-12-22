@@ -20,7 +20,7 @@ from .toolchain import resolve_bin
 
 ROWS = DATA_ROOT / "rows"
 MAX_ENTRIES = 20000
-MEASURE_TOOLS = ("ruff", "oxlint", "golangci-lint", "swiftlint", "ast-grep")  # what the rows depend on
+MEASURE_TOOLS = ("ruff", "oxlint", "golangci-lint", "swiftlint", "swiftc", "ast-grep")  # what the rows depend on
 Measure = Callable[[Path, Dict[str, str], Limits, Path, List[str]], List[Raw]]
 
 

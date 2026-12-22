@@ -14,7 +14,7 @@ from typing import Dict, List, Set, Tuple
 from .reading import TOOL_TIMEOUT, Limits, Reader
 from .setters import camel_setter
 from .state import DEFAULTS
-from .syntax import Match, Rules, by_file, matches, parsed, text_matches
+from .syntax import AST_GREP, Match, Rules, by_file, matches, parsed, text_matches
 
 SMELL_RULES = Rules(only="-smell-")
 PROBE_RULES = Rules(config=DEFAULTS / "sg" / "probe" / "sgconfig.yml", only="^(js|tsx)-probe-")
@@ -329,6 +329,7 @@ def js_text(r: Reader, rels: List[str], lim: Limits) -> None:
     """Measure the TS/JS smells that read a syntax tree via ast-grep (`-smell-` and `-probe-` rules)."""
     if not rels:
         return
+    r.tool = AST_GREP
     groups = parsed(by_file(matches(r.root, rels, r.notes, TOOL_TIMEOUT, SMELL_RULES), rels), r.notes)
     cands: List[_Candidate] = []
     soft_class = lim["type_lines"][0]

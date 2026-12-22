@@ -17,7 +17,7 @@ from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple
 from .reading import TOOL_TIMEOUT, Limits, Reader
 from .smell import nothing_key
 from .state import DEFAULTS
-from .syntax import Match, Rules, Span, inside, matches, parsed
+from .syntax import AST_GREP, Match, Rules, Span, inside, matches, parsed
 
 TYPE_LINES = "type_lines"
 PROBE = DEFAULTS / "sg" / "probe" / "sgconfig.yml"
@@ -180,6 +180,7 @@ def file_rows(r: Reader, rel: str, found: List[Match], lim: Limits) -> None:
 
 def rust_text(r: Reader, rels: List[str], lim: Limits) -> None:
     """Add the rows read from the syntax trees of the Rust files `rels`."""
+    r.tool = AST_GREP
     found = rust_tree(r.root, rels, r.notes)
     for rel, ms in found.items():
         file_rows(r, rel, ms, lim)

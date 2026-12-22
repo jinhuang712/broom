@@ -72,7 +72,7 @@ class Smell:
     key: str
     value: int  # the size, or for an occurrence smell the count in the file
     was: Optional[int]
-    tool: str
+    tool: str  # what read it (`Raw.tool`)
     level: str  # how bad it is: "nit" (slight), "hint" past the soft limit, "block" past the hard one; see `stops`
     limit: int
     added: List[int] = field(default_factory=list)  # an occurrence smell's lines this change added
@@ -143,7 +143,7 @@ class Smell:
     def issue(self) -> Issue:
         """The smell as a gate finding: severe when it blocks, and marked grown when it grew past the hard limit."""
         return Issue("smells", self.repo, self.file, self.line, 0, self.metric, self.text(),
-                     severe=self.level == "block", grown_from=self.was if self.grew_past_hard() else None)
+                     severe=self.level == "block", grown_from=self.was if self.grew_past_hard() else None, by=self.tool)
 
 
 LEVELS = ("", "hint", "block")

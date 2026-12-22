@@ -28,6 +28,7 @@ from .gitutil import run
 
 MISSING = "missing:sourcekitd (it comes with Xcode or a Swift toolchain), so Swift's comments, calls and parameters " \
           "aren't read"
+UNREAD = "failed:sourcekitd didn't read {}, so its calls, parameters and comments aren't read"
 KIND = "key.kind"
 SUB = "key.substructure"
 

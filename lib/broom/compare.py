@@ -18,9 +18,9 @@ from typing import Dict, Iterator, List, Optional, Set, Tuple
 from .diagnose import measure
 from .gitutil import git, renamed, run
 from .hotspots import by_level, churn_order, rank, score, severity
-from .rowcache import forget
-from .reading import TOOL_LABELS
+from .rowcache import MEASURE_TOOLS, forget
 from .smells import Smell
+from .syntax import CANT_PARSE
 
 CHECKOUT_SECONDS = 600  # a checkout of a big repo takes a while
 
@@ -65,17 +65,17 @@ def measure_at(repo: Path, sha: str) -> Tuple[List[Smell], List[str], Dict[str, 
 
 
 def tools_in(note: str, labels: Set[str]) -> Set[str]:
-    """The measurer labels (among `labels`) a note names, directly or through the binary it names."""
-    words = set(re.findall(r"[\w-]+", note))
-    return (labels & words) | {TOOL_LABELS[w] for w in words if w in TOOL_LABELS}
+    """The tools a note names, of those that measure and `labels` (each a smell's `tool`)."""
+    return {*MEASURE_TOOLS, *labels} & set(re.findall(r"[\w-]+", note))
 
 
 def uncomparable(before: List[Smell], after: List[Smell], notes: Tuple[List[str], List[str]]) -> Set[str]:
-    """The measurers that ran in one measuring and not in the other (a note says so in one only): what they find
-    can't be compared. A tool missing in both measurings is missing in both, so its absence is the same."""
+    """The tools that ran in one measuring and not in the other (a note says so in one only): what they find
+    can't be compared. A tool missing in both measurings is missing in both, so its absence is the same; and one that
+    can't parse a part of a file ran."""
     labels = {s.tool for s in before + after}
     lonely = set(notes[0]) ^ set(notes[1])
-    return set().union(*(tools_in(n, labels) for n in lonely))
+    return set().union(*(tools_in(n, labels) for n in lonely if CANT_PARSE not in n))
 
 
 # ---------------------------------------------------------------- matching the smells of two versions

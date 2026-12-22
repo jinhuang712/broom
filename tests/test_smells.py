@@ -310,7 +310,7 @@ class BaseFailureTest(BroomCase):
         with mock.patch.dict(os.environ, {"PATH": self.fake_path(keep=("ast-grep",), fakes=fakes)["PATH"]}):
             found, notes = find_smells(r, [r / "a.py"], "HEAD")
         self.assertEqual([s.metric for s in found if s.metric == "params"], [], notes)
-        self.assertIn("python not compared, as it failed measuring the base: ruff failed measuring smells (exit 2): "
+        self.assertIn("failed:ruff smells not compared, as it failed measuring the base: ruff failed measuring smells (exit 2): "
                       "error: cannot read", notes)
 
 

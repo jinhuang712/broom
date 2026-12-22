@@ -152,13 +152,13 @@ class CompareTest(GitWork):
         def smell(name: str, tool: str, metric: str) -> Smell:
             return Smell(r, r / name, 1, metric, name, 120, None, tool, "block", 100, compared=False)
 
-        before = [smell("a.js", "js", "function_lines"), smell("a.py", "python", "function_lines")]
-        after = [smell("a.py", "python", "function_lines"), smell("b.js", "js", "complexity")]
+        before = [smell("a.js", "oxlint", "function_lines"), smell("a.py", "broom", "function_lines")]
+        after = [smell("a.py", "broom", "function_lines"), smell("b.js", "oxlint", "complexity")]
         missing = "missing:oxlint (npm i -g oxlint), so TS/JS smells aren't measured"
         with mock.patch.object(compare, "measure_at", return_value=(before, [missing], {})), \
                 mock.patch.object(compare, "measure", return_value=(after, [])):
             d = compare.compare(r, "v1", 10)
-        self.assertEqual(d["not_comparable"], {"tools": ["js"], "kinds": ["complexity", "function_lines"]})
+        self.assertEqual(d["not_comparable"], {"tools": ["oxlint"], "kinds": ["complexity", "function_lines"]})
         self.assertEqual(d["summary"]["smells"], {"before": 1, "after": 1, "change": 0})
         self.assertTrue(d["quote"].endswith("; not comparable: complexity, function_lines"), d["quote"])
         self.assertIn(f"at v1: {missing}", d["notes"])
@@ -166,7 +166,7 @@ class CompareTest(GitWork):
 
     def test_a_tool_that_fails_without_a_word_in_the_base_checkout_leaves_its_kinds_out(self) -> None:
         """A ruff that exits 2 and prints nothing on stdout, as it does on an option it can't read, only on the base's
-        file: its smells would read as new, so python is not comparable and the note says why."""
+        file: its smells would read as new, so ruff is not comparable and the note says why."""
         r = self.history_repo([(300, {"a.py": "# fail-ruff\n" + one("huge", 120)})])
         self.sh(r, "git", "tag", "v1")
         (r / "a.py").write_text(one("huge", 120))
@@ -174,15 +174,19 @@ class CompareTest(GitWork):
         done = self.cli(r, "compare", "v1", "--json", env=self.fake_path(fakes=fakes))
         self.assertEqual(done.returncode, 0, done.stderr)
         d = json.loads(done.stdout)
-        self.assertEqual(d["not_comparable"]["tools"], ["python"])
+        self.assertEqual(d["not_comparable"]["tools"], ["ruff"])
         self.assertIn("at v1: ruff failed measuring smells (exit 2): error: cannot read", d["notes"])
 
     def test_a_tool_missing_in_both_is_not_a_difference(self) -> None:
         notes = ["missing:ruff (brew install ruff)"]
         self.assertEqual(compare.uncomparable([], [], (notes, list(notes))), set())
-        self.assertEqual(compare.uncomparable([], [], (notes, [])), {"python"})
-        self.assertEqual(compare.tools_in("timeout:cargo clippy measuring smells in /x", {"clippy", "go"}), {"clippy"})
-        self.assertEqual(compare.tools_in("golangci-lint failed measuring smells in /x", {"go"}), {"go"})
+        self.assertEqual(compare.uncomparable([], [], (notes, [])), {"ruff"})
+        self.assertEqual(compare.tools_in("timeout:cargo clippy measuring smells in /x", {"clippy", "jscpd"}), {"clippy"})
+        self.assertEqual(compare.tools_in("golangci-lint failed measuring smells in /x", set()), {"golangci-lint"})
+        found = [Smell(self.tmp, self.tmp / "a.ts", 1, "bool_params", "f", 1, None, "ast-grep", "hint", 0)]
+        parts = [f"ast-grep can't parse a.ts from line {n}: smells there go unmeasured" for n in (3, 4)]
+        self.assertEqual(compare.uncomparable(found, found, (parts[:1], parts[1:])), set(), "it read the rest")
+        self.assertEqual(compare.uncomparable(found, found, (["failed:ast-grep failed measuring smells: no"], [])), {"ast-grep"})
 
     def test_a_run_failed_when_its_exit_is_no_finished_one_or_it_printed_nothing_but_an_error(self) -> None:
         self.assertIsNone(failed_run(0, "[]", ""))

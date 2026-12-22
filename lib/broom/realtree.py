@@ -22,13 +22,14 @@ from .gitutil import run
 from .jsmeasure import OXLINT_CATEGORIES
 from .langlint import golangci_cache
 from .pycycles import import_cycles
+from .reading import BROOM
 from .rustcycles import rust_folder_cycles, rust_import_cycles
 from .rustlint import RUST_LINTS, RUST_FLAGS, config_text, fn_span, read as rust_read, thresholds
 from .rustmeasure import FN_RULES, rust_tree
 from .state import DATA_ROOT, keep_newest, short_hash
 from .swiftcheck import swift_deprecated
 from .swiftmeasure import swift_unused
-from .syntax import Match
+from .syntax import AST_GREP, Match
 from .toolchain import GO_EXTS, JS_EXTS, RS_EXTS, find_up, resolve_bin
 
 TOOL_TIMEOUT = 150
@@ -173,9 +174,9 @@ def go_state(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
         return []
     timeout = budget.timeout()
     if not timeout:
-        notes.append(OUT_OF_TIME.format(tool="ast-grep"))
+        notes.append(OUT_OF_TIME.format(tool=AST_GREP))
         return []
-    return [Found(rel, line, "globals", "broom", name)
+    return [Found(rel, line, "globals", AST_GREP, name)
             for rel, line, name in assigned_globals(repo, rels, notes, timeout)]
 
 
@@ -301,13 +302,14 @@ def message_found(repo: Path, crate: Path, message: dict, soft: Dict[str, int],
             yield Found(rel, at, metric, "clippy", *read, span=taken)
 
 
-def rust_messages(repo: Path, crate: Path, out: str, soft: Dict[str, int]) -> List[Found]:
-    """What clippy and rustc found, as the smells RUST_LINTS names. `soft` holds the soft limits clippy ran with."""
+def rust_messages(repo: Path, crate: Path, out: str, soft: Dict[str, int], notes: List[str]) -> List[Found]:
+    """What clippy and rustc found, as the smells RUST_LINTS names. `soft` holds the soft limits clippy ran with, and
+    `notes` takes what kept ast-grep from reading the files the messages name."""
     found: Dict[Tuple[str, int, str, str], Found] = {}
     messages = list(diagnostics(out))
     named = {rel for m in messages for s in m.get("spans") or [] if s.get("is_primary")
              for rel in [locate(repo, crate, s["file_name"])] if rel is not None}
-    trees = rust_tree(repo, sorted(named), [], FN_RULES)  # one run of ast-grep for every file the messages name
+    trees = rust_tree(repo, sorted(named), notes, FN_RULES)  # one run of ast-grep for every file the messages name
     for message in messages:
         for row in message_found(repo, crate, message, soft, trees):
             found.setdefault((row.rel, row.line, row.metric, row.key), row)  # a crate built twice says things twice
@@ -360,7 +362,7 @@ def rust_found(repo: Path, rels: List[str], soft: Dict[str, int], notes: List[st
         if why:
             notes.append(f"failed:cargo clippy failed measuring smells in {crate} ({why.replace(': ', '): ', 1)}")
             continue
-        found += rust_messages(repo, crate, out, soft)
+        found += rust_messages(repo, crate, out, soft, notes)
     return found
 
 
@@ -372,15 +374,16 @@ def _want(metrics: Iterable[str], off: Tuple[str, ...]) -> bool:
 def _cycles_and_swift(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> List[Found]:
     """Run cycle detectors and Swift real-tree checks for metrics not in `budget.off`."""
     found: List[Found] = []
-    for metric, cycles in (("import_cycle", import_cycles), ("import_cycle", rust_import_cycles),
-                           ("folder_cycle", python_folder_cycles), ("folder_cycle", rust_folder_cycles)):
+    for metric, python, rust in (("import_cycle", import_cycles, rust_import_cycles),
+                                 ("folder_cycle", python_folder_cycles, rust_folder_cycles)):
         if metric not in budget.off:
-            found += [Found(rel, line, metric, "broom") for rel, line in cycles(repo, rels)]
+            found += [Found(rel, line, metric, BROOM) for rel, line in python(repo, rels)]
+            found += [Found(rel, line, metric, AST_GREP) for rel, line in rust(repo, rels, notes)]
     if "folder_cycle" not in budget.off:
         found += [Found(rel, line, "folder_cycle", "dependency-cruiser")
                   for rel, line in js_folder_cycles(repo, rels, notes, budget.timeout)]
     if DEAD_CODE not in budget.off:
-        found += [Found(rel, line, DEAD_CODE, "broom", what) for rel, line, what in swift_unused(repo, rels)]
+        found += [Found(rel, line, DEAD_CODE, "sourcekitd", what) for rel, line, what in swift_unused(repo, rels)]
     if "deprecated_api" not in budget.off:
         found += [Found(rel, line, "deprecated_api", "swiftc", what)
                   for rel, line, what in swift_deprecated(repo, rels, notes, budget.timeout)]

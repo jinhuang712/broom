@@ -27,7 +27,7 @@ Each repo's ledger is `ledger.jsonl` in its `.broom/`, one JSON object per line.
 
 10 events:
 
-- **block**: A finding stopped a commit or a turn's end. From 0.30.0 it holds the finding's line and a spot, the hash of that line's text, by which a check again matches it once its message has changed.
+- **block**: A finding stopped a commit or a turn's end. From 0.30.0 it holds the finding's line and a spot, the hash of that line's text, by which a check again matches it once its message has changed. A smell's line also names the tool that read it, which older lines don't.
 - **fix**: A finding of an earlier block is gone.
 - **pass**: A finding was let through, with how.
 - **ask**: A question about a blocked finding was put to the user. It is no outcome, and the finding stays open.
@@ -66,6 +66,9 @@ Four things keep a gone finding open instead:
 
 - Its file is not among the files this check covered, as when the next commit takes other files.
 - A note says that the tool that found it ran out of time, is missing or failed.
+  - A smell waits for the tool that read it: one read with ast-grep stays open while ast-grep is missing, whatever linter its language has.
+  - A measuring that broke off holds every smell open, since the tools lean on one another: a length needs the comments ast-grep tells.
+  - A missing tool holds only what it reads itself. Otherwise a smell would stay open for good where that tool isn't installed.
 - Another finding with the same file, tool and rule is new: the old one changed its key and is still there.
   - A function cut from 120 lines to 110 is such a case.
 - The same run saw a looser `.broom.json`, which may only have hidden it.

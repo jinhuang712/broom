@@ -20,11 +20,13 @@ from .config import SMELL_PRESENCE
 from .coverage import Reach
 from .gitutil import git
 from .maintained import Maintained, generated
-from .reading import Limits, Raw
+from .reading import BROOM, Limits, Raw
 from .rustmeasure import files_with_tests
 from .smell import Smell, level
 from .swiftcalls import skips
-from .swiftkit import open_text
+from .swiftkit import MISSING as SOURCEKIT_MISSING
+from .swiftkit import UNREAD, library, open_text
+from .syntax import AST_GREP
 from .toolchain import lang_of
 from .treefacts import TREE_LANGS, skip_trees
 
@@ -40,28 +42,32 @@ def tree_skip_rows(texts: Dict[str, str], notes: List[str]) -> List[Raw]:
     """A row for each skip no condition decides in the test files `texts` of a tree language, read from their trees."""
     out = []
     for rel, tree in skip_trees({rel: t for rel, t in texts.items() if lang_of(Path(rel)) in TREE_LANGS}, notes).items():
-        rows = texts[rel].splitlines()
-        out += [Raw(rel, n, SKIPPED_TEST, rows[n - 1].strip(), 1, "broom") for n, guarded in tree.skips if not guarded]
+        rows, tool = texts[rel].splitlines(), BROOM if lang_of(Path(rel)) == "py" else AST_GREP
+        out += [Raw(rel, n, SKIPPED_TEST, rows[n - 1].strip(), 1, tool) for n, guarded in tree.skips if not guarded]
     return out
 
 
-def skip_rows(texts: Dict[str, str], notes: Optional[List[str]] = None) -> List[Raw]:
+def skip_rows(texts: Dict[str, str], notes: List[str]) -> List[Raw]:
     """A row for each skipped or disabled test that no condition decides, in the test files among `texts` (path to
     text; Rust files all count). The key is the line's text, which matches a skip across versions of the file. What
-    keeps ast-grep from reading them goes to `notes`. Swift's are read by its compiler and SourceKit."""
+    keeps ast-grep or SourceKit, which reads Swift's, from reading them goes to `notes`."""
     tests = {rel: text for rel, text in texts.items() if TEST_FILE.search(rel) or rel.endswith(".rs")}
-    out = tree_skip_rows(tests, [] if notes is None else notes)
+    out = tree_skip_rows(tests, notes)
     for rel, text in tests.items():
-        out += swift_skip_rows(rel, text) if lang_of(Path(rel)) == "swift" else []
+        out += swift_skip_rows(rel, text, notes) if lang_of(Path(rel)) == "swift" else []
     return out
 
 
-def swift_skip_rows(rel: str, text: str) -> List[Raw]:
-    """A row for each skipped or disabled test of a Swift test file that no condition decides, from its tree."""
+def swift_skip_rows(rel: str, text: str, notes: List[str]) -> List[Raw]:
+    """A row for each skipped or disabled test of a Swift test file that no condition decides, from its tree; none and
+    a note when SourceKit doesn't read it."""
     source = open_text(text)
+    if source is None:
+        notes.append(SOURCEKIT_MISSING if library() is None else UNREAD.format(rel))
+        return []
     rows = text.splitlines()
-    return [Raw(rel, line, SKIPPED_TEST, rows[line - 1].strip(), 1, "broom")
-            for line, conditional in (skips(source) if source else []) if not conditional and line <= len(rows)]
+    return [Raw(rel, line, SKIPPED_TEST, rows[line - 1].strip(), 1, "sourcekitd")
+            for line, conditional in skips(source) if not conditional and line <= len(rows)]
 
 
 # ---------------------------------------------------------------- code with no test beside it
