@@ -22,7 +22,7 @@ from .gate import (
     save_commits, setup_hint,
 )
 from .seldom import seldom_lines
-from .smells import Smell
+from .smells import Smell, old_count
 from .state import append_line, load_json, read_lines, save_json
 from .testrun import accepted_here, findings as test_findings
 from .turnhooks import finish
@@ -139,16 +139,23 @@ class Turn(NamedTuple):
     cwd: Path  # where the hook runs
 
 
+def told_parts(told: List[Smell]) -> List[str]:
+    """The user's line on the smells that stop nothing: the nits, and the old smells in the code the turn touched."""
+    nits, old = [s.issue() for s in told if not s.touched], [s for s in told if s.touched]
+    parts = [f"{len(nits)} nit(s) told: {names(nits)}"] if nits else []
+    return parts + ([f"{old_count(old)}: {names([s.issue() for s in old])}"] if old else [])
+
+
 def end_tail(d: Path, notes: List[str], files: List[Path], told: List[Smell], collapsed: int = 0) -> str:
     """What a turn's end adds to the user's line besides what was let through: the checks that didn't run, which are
-    told once a session, the nits (slight smells), which the turn's end tells once since it ends the turn, and how
-    many known issues the check `collapsed`, which the caller passes only when the check has something else to say."""
+    told once a session, the smells that stop nothing (nits, and old ones in touched code), which the turn's end tells
+    once since it ends the turn, and how many known issues the check `collapsed`, which the caller passes only when the
+    check has something else to say."""
     skipped = new_notes(d / "notes.json", notes, files[0])
     parts = []
     if skipped:
         parts.append("; ".join(note_text(n) for n in skipped) + (" (run /broom:setup)" if setup_hint(skipped) else ""))
-    if told:
-        parts.append(f"{len(told)} nit(s) told: {names([s.issue() for s in told])}")
+    parts += told_parts(told)
     return "; ".join(parts + ([collapsed_text(collapsed)] if collapsed else []))
 
 

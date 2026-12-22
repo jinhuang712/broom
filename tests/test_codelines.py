@@ -26,7 +26,7 @@ HAS_OXLINT = shutil.which("oxlint") is not None
 LOW = {**SMELL_LIMITS, "function_lines": (5, 100), "type_lines": (5, 1000), "file_lines": (5, 1000)}
 QUIET = {"smells_off": ["dead_code", "missing_docs", "untested_file"]}  # not what these tests are about
 LENGTHS = ("function_lines", "type_lines", "file_lines")
-TOUCHED = "you touched it, clean it up in this change"
+TOUCHED = "old, in code this change touches"
 NOTES = ("# a note", "", "# another")  # what counts for nothing: comment lines and a blank one
 
 

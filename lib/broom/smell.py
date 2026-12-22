@@ -73,11 +73,11 @@ class Smell:
     value: int  # the size, or for an occurrence smell the count in the file
     was: Optional[int]
     tool: str
-    level: str  # "nit" (told, never stops), "hint" past the soft limit, "block" past the hard one; a hint stops too
+    level: str  # how bad it is: "nit" (slight), "hint" past the soft limit, "block" past the hard one; see `stops`
     limit: int
     added: List[int] = field(default_factory=list)  # an occurrence smell's lines this change added
     compared: bool = True  # measured against a base; a whole-repo scan isn't, so nothing in it is "new"
-    touched: bool = False  # an old smell the change didn't make worse, in a unit it touched
+    touched: bool = False  # an old smell the change didn't make worse, in a unit it touched: told, never stops
     span: int = 0  # how many lines of the file a function or a type takes from `line` on, where its tool says
 
     def __post_init__(self) -> None:
@@ -91,6 +91,11 @@ class Smell:
         if self.metric not in TEST_LIES and TEST_FILE.search(rel):
             self.level = NIT
 
+    def stops(self) -> bool:
+        """Whether it stops a commit and a turn's end: a hint and a block do. A nit doesn't, and neither does an old
+        smell the change only touched, whatever its level: broom tells it as bad as it is, and whether to clean it up
+        is not broom's to decide (decision touched-smells-told)."""
+        return self.level != NIT and not self.touched
 
     def text(self) -> str:
         """The message for this smell: what it is, its limit, and how it compares with the base (new, or was N)."""
@@ -109,7 +114,7 @@ class Smell:
             return f"{what} ({bar})"
         how = "new" if self.was is None else f"was {self.was}"
         if self.touched:
-            how += ": you touched it, clean it up in this change"
+            how += ": old, in code this change touches"
         return f"{what} ({bar}; {how})"
 
     def label(self) -> str:
@@ -143,6 +148,11 @@ def level(value: int, limit: Tuple[int, int]) -> str:
     if value > hard:
         return "block"
     return "hint" if value > soft else ""
+
+
+def passed_limit(at: str, limit: Tuple[int, int]) -> int:
+    """Of `limit` (soft, hard), the one a smell of the level `at` is past, which its text names."""
+    return limit[1] if at == "block" else limit[0]
 
 
 def made_worse(value: int, old: Optional[int], limit: Tuple[int, int]) -> bool:

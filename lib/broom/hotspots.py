@@ -158,7 +158,7 @@ class Ask(NamedTuple):
 
 def report(repo: Path, paths: List[Path], ask: Ask) -> dict:
     """The smells in `paths` (the repo when empty): counts, the `top` hotspot files and the `top` worst smells.
-    With `base`, only what the changes since that revision made worse; each smell's `was` is then its size or
+    With `base`, only what the changes since that revision made worse or touch; each smell's `was` is then its size or
     count at `base`, None for a new one. With `only`, the smells of those kinds alone, so the worst of one kind
     come first: the longest functions, say. The `by` returned is the order the hotspots really have. With `only`
     naming one of `SIZED` and no `base`, `sizes` goes on where the smells end: see `size_rows`."""
@@ -215,7 +215,7 @@ def size_lines(data: dict) -> List[str]:
 def render(data: dict) -> str:
     """The report for a person. Missing tools go in the first line: counts without them read as cleaner than the
     code is."""
-    where = f"the changes since {data['base']} made worse" if data["base"] else f"in {display(Path(data['repo']))}"
+    where = f"the changes since {data['base']} made worse or touch" if data["base"] else f"in {display(Path(data['repo']))}"
     missing = [note_text(n) for n in data["notes"] if n.startswith("missing:")]
     kinds = f" of {', '.join(data['only'])}" if data.get("only") else ""
     first = (f"[broom] {data['total']} code smell(s){kinds} {where}: {data['severe']} past the hard limit, "

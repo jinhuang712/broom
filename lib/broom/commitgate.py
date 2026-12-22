@@ -6,7 +6,8 @@ Every finding that stops, lint included and a smell's hint with a smell's block,
 accepts it with `broom known --accept "<why>"`, which puts the reason on record: a retry alone lets nothing through.
 A false positive or a refactor that comes in a later step costs one command, and Claude tells the user what it
 accepted. Where the user must decide, `broom known --ask "<question>"` and then stopping puts the question to them: it
-passes nothing. A nit, a slight smell, is told and stops nothing.
+passes nothing. A nit, a slight smell, is told and stops nothing. So is an old smell in the code the change touches,
+at its true level.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from .githook import installed
 from .gitutil import ChangedLines, git, git_root
 from .passed import record, staged_blobs, unpassed, worktree_blobs
 from .seldom import seldom_lines
-from .smells import Smell, gate_smells, nits_text
+from .smells import Smell, gate_smells, told_text
 from .state import DATA_ROOT, keep_newest, session_dir, warn
 from .toolchain import lang_of
 
@@ -70,9 +71,9 @@ def by_repo(files: List[Path]) -> Dict[Path, List[Path]]:
 
 
 class Checked(NamedTuple):
-    """What a check found: what stops (lint and type issues not yet known, smells past a limit: blocks and hints), the
-    smell notes that are only told, the tool notes, and how many known issues it collapsed: they never stop, and a
-    check that has something to say says how many there were."""
+    """What a check found: what stops (lint and type issues not yet known, smells the change made worse), the smells
+    that are only told (nits, and old ones in the code it touches), the tool notes, and how many known issues it
+    collapsed: they never stop, and a check that has something to say says how many there were."""
 
     blocking: List[Issue]
     told: List[Smell]
@@ -198,8 +199,9 @@ def gate_files(repo: Path, files: List[Path], sd: Path, cwd: Path, state: dict) 
     commit that does."""
     files = sorted(f for f in files if lang_of(f))
     blocking, told, notes, collapsed = checked(files, turn=sd)
-    context = [nits_text(told)] if told else []
-    ledger.hinted(entries_of(s.issue() for s in told))
+    context = told_text(told)
+    ledger.hinted(entries_of(s.issue() for s in told if not s.touched))
+    ledger.hinted(entries_of(s.issue() for s in told if s.touched), old=True)
     key, found, known = str(repo), entries_of(blocking), baseline_keys([repo])
     prior = open_findings(state.get(key, {}))
     ended = ledger.fixes(prior, found, known, files, notes) if prior else set()

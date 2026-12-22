@@ -128,7 +128,7 @@ class ScopeTest(BroomCase):
         self.assertEqual(data["base"], "HEAD")
         sized = sorted((s["file"], s["was"]) for s in data["smells"] if s["smell"] == "function_lines")
         self.assertEqual(sized, [("a.py", 120), ("b.py", None)], "c.py is as it was")
-        self.assertIn("the changes since HEAD made worse", self.cli(r, "smells", "--base", "HEAD").stdout)
+        self.assertIn("the changes since HEAD made worse or touch", self.cli(r, "smells", "--base", "HEAD").stdout)
         self.assertIsNone(json.loads(self.cli(r, "smells", "--json").stdout)["base"])
         self.assertIn("unknown revision", self.cli(r, "smells", "--base", "nope").stderr)
 

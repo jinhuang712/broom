@@ -50,7 +50,7 @@ The report has a fixed order: what was blocked and what to do, the findings, the
 
 A blocked finding passes fixed, or after `broom known --accept "<why>"`, which records the blocked result as known with the reason. Running the same commit again blocks again. `BROOM_NO_ACCEPT` turns accepting off. `broom known --ask` puts the question to the user and passes nothing, so the commit stays denied.
 
-A hint denies the commit as a block does. A nit, which is a slight smell, goes into the commit's context without a denial.
+A hint denies the commit as a block does. A nit, which is a slight smell, goes into the commit's context without a denial. So does an old smell in the code the change touches, whatever its level: a line of its own counts them, says how many are past the hard limit and names the worst first.
 
 - *Every finding passes fixed, or accepted with a reason*
 - *A smell past the hard limit blocks like a type error*
@@ -76,4 +76,4 @@ git hands its hook `GIT_DIR` in a linked worktree, and a `GIT_WORK_TREE` of `.` 
 
 Content that passed is recorded by git's blob id, broom's version and the repo's `.broom.json`, with no expiry, and the newest 20,000 records are kept. Claude's own commit isn't checked by both hooks, nor again at the turn's end. Only content that passed with no hint, no block and no timeout is recorded, file by file.
 
-<!-- pmo-doc: 0.1.11 -->
+<!-- pmo-doc: 0.2.3 -->

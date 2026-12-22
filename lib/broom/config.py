@@ -20,7 +20,8 @@ SETTINGS = {
 }
 # The levels of a finding: "block" and "hint" both stop a commit and a turn's end until the finding is fixed or
 # accepted with a reason (a block is past a hard limit, and one that grew there can't be accepted); a NIT is told to
-# Claude and never stops anything: a smell that is slight, or that its detector guesses.
+# Claude and never stops anything: a smell that is slight, or that its detector guesses. An old smell the change only
+# touched keeps its level and stops nothing either (Smell.stops).
 NIT = "nit"
 # Code smell limits, (soft, hard): past soft is a hint, past hard a block. SwiftLint's own warning and error
 # defaults, except nesting; .broom.json `limits` moves them per repo.

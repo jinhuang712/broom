@@ -119,7 +119,7 @@ Status: ✅ built · ⬜ planned
 | Flag | Means | Default |
 |---|---|---|
 | `paths` | limit to these | the repo |
-| `--base REV` | only what the changes since REV made worse | off |
+| `--base REV` | only what the changes since REV made worse, and the old smells in the code they touch | off |
 | `--top N` | how many hotspot files and smells to list | 10 |
 | `--by` | `churn` ranks hotspots by smells and changes, `smells` by smells alone | `churn` |
 | `--only SMELL` | keep one kind of smell, repeatable | every kind |
@@ -419,3 +419,5 @@ Each item of `smells` holds 7 keys: `file` · `line` · `lines` · `smell` · `l
 | `GIT_DIR` · `GIT_WORK_TREE` | ask git for the repo root instead of walking up | unset |
 | `GIT_CONFIG_COUNT` | when set, broom adds no git config of its own | unset |
 | `GOMAXPROCS` · `RAYON_NUM_THREADS` · `CARGO_BUILD_JOBS` | when set, broom leaves a tool's thread count alone | a quarter of the cores in a hook |
+
+<!-- pmo-doc: 0.2.3 -->

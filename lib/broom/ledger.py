@@ -223,10 +223,10 @@ def spot(file: Path, number: object) -> Optional[str]:
     return short_hash(rows[number - 1].strip()) if number <= len(rows) else None
 
 
-def hinted(entries: Dict[str, dict]) -> None:
+def hinted(entries: Dict[str, dict], **more: object) -> None:
     """Log a `hint` line for each finding in `entries` (key to entry): each was a note given to Claude as context, not
-    a block."""
-    write([finding("hint", k, e) for k, e in entries.items()])
+    a block. An old smell in code the change touched has `old` in `more`."""
+    write([finding("hint", k, e, **more) for k, e in entries.items()])
 
 
 def let_through(entries: Dict[str, dict], how: str, turn: Optional[Path] = None, **more: object) -> None:

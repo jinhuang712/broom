@@ -65,14 +65,14 @@ Where a smell is found by a guess and not a parse, it is a nit even when the sam
 <a id="spec-smells-touched"></a>
 ## Touched
 
-A sized smell that was already past its soft limit at the base, and that the change didn't make worse, is a hint when a changed code line lies in its unit. A comment line or a blank line that the change added or edited touches nothing. A function or a type runs from the row's line through the lines it takes. Where its tool gives no span, it runs through its length, which is shorter. A file counts when it gained code lines besides imports. Parameters, nesting, complexity and a nested ternary lie in the innermost function around the line their tool gives: `ast` gives each function's range in Python, and ast-grep's tree gives it in Go, Rust, Swift and TS/JS (`function-spans.yml`). A Go type takes its declaration and each of its methods in the file, which lie apart (`go-type-lines.yml`). A file whose tree can't be read tells none of these touches. Besides that one ast-grep run, it reuses the rows of both versions.
+A sized smell that was already past its soft limit at the base, and that the change didn't make worse, is told when a changed code line lies in its unit. It keeps the level its size has, names the limit it is past, and stops nothing: `Smell.stops` says whether a smell stops a change, apart from its level. A comment line or a blank line that the change added or edited touches nothing. A function or a type runs from the row's line through the lines it takes. Where its tool gives no span, it runs through its length, which is shorter. A file counts when it gained code lines besides imports. Parameters, nesting, complexity and a nested ternary lie in the innermost function around the line their tool gives: `ast` gives each function's range in Python, and ast-grep's tree gives it in Go, Rust, Swift and TS/JS (`function-spans.yml`). A Go type takes its declaration and each of its methods in the file, which lie apart (`go-type-lines.yml`). A file whose tree can't be read tells none of these touches. Besides that one ast-grep run, it reuses the rows of both versions.
 
 A sized smell that was past the hard limit at the base and grew carries the size it had. That mark travels with the blocked result, and accepting leaves such a finding out.
 
 - *A smell counts when the change pushed it past a limit, not whenever it grew*
 - *A renamed file is measured against its old path, and import-only growth doesn't count*
 - *An occurrence smell counts when the change raises the count in a file*
-- *A change is told the old smells in the code it touches*
+- *An old smell in touched code is told at its true level and stops nothing*
 
 ---
 
@@ -186,4 +186,4 @@ Paths are judged by directory name before any file is read. Dependencies, enviro
 
 - *Directories named like build output are skipped only where git doesn't track them*
 
-<!-- pmo-doc: 0.1.13 -->
+<!-- pmo-doc: 0.2.3 -->

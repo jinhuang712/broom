@@ -1,6 +1,6 @@
-"""Old smells in the code a change touches (decision 028). A sized smell that is past its soft limit, was already past
-it at the base and that the change didn't make worse is a hint when the change touches its own unit, so whoever is in
-the code cleans it. A smell in a function or file the change left alone never comes up.
+"""Old smells in the code a change touches (decision touched-smells-told). A sized smell that is past its soft limit,
+was already past it at the base and that the change didn't make worse is told when the change touches its own unit, at the
+level its size has, and stops nothing. A smell in a function or file the change left alone never comes up.
 
 A unit is touched when a changed code line lies in it (decision 039: a comment line or a blank line the change added
 or edited touches nothing):
@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 from .codelines import CodeLines
 from .gitutil import ChangedLines
 from .reading import TOOL_TIMEOUT, Limits, Raw
-from .smell import Smell, level, made_worse
+from .smell import Smell, level, made_worse, passed_limit
 from .syntax import Rules, matches
 from .toolchain import GO_EXTS, PY_EXTS, lang_of
 
@@ -82,15 +82,16 @@ def telling(r: Raw) -> bool:
 def old_smells(rows: List[Raw], before: Optional[List[Raw]], limits_of: Callable[[str], Limits],
                repo: Path) -> List[Smell]:
     """The smells in `rows` that were already past their soft limit in `before` and that the change didn't make worse,
-    as hints: the ones `compare` leaves out. None for `before` is no base, so none."""
+    each at the level its size has now: the ones `compare` leaves out. None for `before` is no base, so none."""
     was = {(r.rel, r.metric, r.key): r.value for r in before or []}
     out = []
     for r in rows:
         pair = limits_of(r.rel).get(r.metric)
         old = was.get((r.rel, r.metric, r.key))
-        if pair and telling(r) and old is not None and level(r.value, pair) and not made_worse(r.value, old, pair):
-            out.append(Smell(repo, repo / r.rel, r.line, r.metric, r.key, r.value, old, r.tool, "hint", pair[0],
-                             touched=True, span=r.span))
+        at = level(r.value, pair) if pair else ""
+        if pair and at and telling(r) and old is not None and not made_worse(r.value, old, pair):
+            out.append(Smell(repo, repo / r.rel, r.line, r.metric, r.key, r.value, old, r.tool, at,
+                             passed_limit(at, pair), touched=True, span=r.span))
     return out
 
 

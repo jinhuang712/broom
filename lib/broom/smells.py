@@ -6,7 +6,7 @@ They are measured against broom's own limits, apart from the project's lint conf
 repo; `.broom.json` can move it. Only what a change made worse counts: each file is measured as it is and as it
 was at the base revision. A sized smell counts when the change pushed it past a limit, or grew it while past
 the hard one; an occurrence counts when the change added it. Legacy code a change leaves as it was never comes
-up, except that an old sized smell in a function or file the change touches is a hint (see touched).
+up, except that an old sized smell in a function or file the change touches is told, and stops nothing (see touched).
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from .measure import SMELL_EXTS, Limits, Raw
 from .reading import measurer_of
 from .realtree import Budget, Found, find_in_real_tree
 from .rowcache import RowCache
-from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, test_level
+from .smell import ASSERTS_NOTHING, Scan, Smell, kind_of, level, made_worse, passed_limit, test_level
 from .testcode import TestCode
 from .testrot import UNTESTED_FILE, skip_rows, test_clones, untested_smells
 from .touched import old_smells, touched, touches
@@ -45,7 +45,7 @@ from .toolchain import GO_EXTS, JS_EXTS, PY_EXTS, RS_EXTS, SWIFT_EXTS
 
 GIT_TIMEOUT = 60
 
-NITS_SHOWN = 10
+TOLD_SHOWN = 10  # the smells a message that stops nothing names before "and N more"
 NIT_KINDS = 3  # how many kinds of smell a nit message gives the fix of
 
 
@@ -88,8 +88,8 @@ def compare_sizes(now: List[Raw], before: Optional[List[Raw]], lim: RepoLimits, 
         pair = lim.of(r.rel)[r.metric]
         at = level(r.value, pair)
         if at and (before is None or made_worse(r.value, old, pair)):
-            limit = pair[1] if at == "block" else pair[0]
-            out.append(Smell(repo, repo / r.rel, r.line, r.metric, r.key, r.value, old, r.tool, at, limit))
+            out.append(Smell(repo, repo / r.rel, r.line, r.metric, r.key, r.value, old, r.tool, at,
+                             passed_limit(at, pair)))
     return out
 
 
@@ -234,9 +234,8 @@ def clone_smells(keep: Maintained, clones: List[Clone], scope: set, base: Option
         pair = lim.of(mine[0])["duplicate_lines"]
         at = level(mine[4], pair)
         if at and not (lim.is_test(c.rel) and lim.is_test(c.other)):
-            limit = pair[1] if at == "block" else pair[0]
             out.append(Smell(repo, repo / mine[0], mine[1], "duplicate_lines", f"{mine[2]}:{mine[3]}", mine[4],
-                             None, "jscpd", at, limit))
+                             None, "jscpd", at, passed_limit(at, pair)))
     return out
 
 
@@ -266,14 +265,15 @@ def dead_code(repo: Path, keep: Maintained, notes: List[str]) -> List[Unused]:
 
 
 def touched_function(repo: Path, f: Found, lines: Set[int], lim: RepoLimits) -> List[Smell]:
-    """A long function in the real tree whose first line the change didn't add, as the touched hint when a changed
+    """A long function in the real tree whose first line the change didn't add, as an old smell when a changed
     line lies in it (the length is what its row says, which only a function's length does). No copy of the base says
     what it was, so the size now stands in for it."""
     pair = lim.of(f.rel).get(f.metric) if f.metric == "function_lines" else None
-    if not pair or not level(f.value, pair):
+    at = level(f.value, pair) if pair else ""
+    if not pair or not at:
         return []
-    s = Smell(repo, repo / f.rel, f.line, f.metric, f.key, f.value, f.value, f.tool, "hint", pair[0], touched=True,
-              span=f.span)
+    s = Smell(repo, repo / f.rel, f.line, f.metric, f.key, f.value, f.value, f.tool, at, passed_limit(at, pair),
+              touched=True, span=f.span)
     return [s] if touches(s, lines, "") else []
 
 
@@ -303,7 +303,7 @@ def real_tree_smells(found: List[Found], change: Change, lim: RepoLimits, off: T
             at = level(f.value, pair)
             if at:
                 out.append(Smell(repo, repo / f.rel, f.line, f.metric, f.key, f.value, None, f.tool, at,
-                                 pair[1] if at == "block" else pair[0]))
+                                 passed_limit(at, pair)))
     for (rel, metric, _), rows in added.items():
         out.append(occurrence_smell(repo, (rel, metric), rows, len(rows), None))
     return out
@@ -390,25 +390,49 @@ def find_smells(repo: Path, files: List[Path], base: Optional[str],
 
 def gate_smells(repo: Path, files: List[Path], known: set, base: str = "HEAD"
                 ) -> Tuple[List[Issue], List[Smell], List[str], int]:
-    """For the hooks: the smells that stop (as issues: the blocks and the hints), the notes, tool notes, and how many
-    known ones were collapsed: left out of the first two, and still counted."""
+    """For the hooks: the smells that stop (as issues), the smells that are only told (nits, and old ones the change
+    touched), tool notes, and how many known ones were collapsed: left out of the first two, and still counted."""
     if setting("smells", repo) == "off":
         return [], [], [], 0
     found, notes = find_smells(repo, files, base)
-    every = [s.issue() for s in found if s.level != NIT]
-    told = [s for s in found if s.level == NIT and issue_key(s.issue()) not in known]
+    every = [s.issue() for s in found if s.stops()]
+    told = [s for s in found if not s.stops() and issue_key(s.issue()) not in known]
     # A smell that grew past the hard limit stays a block whatever was accepted: accepting it is refused.
     stops = [i for i in every if i.grown_from is not None or issue_key(i) not in known]
-    nits = sum(s.level == NIT for s in found)
-    return stops, told, notes, len(every) - len(stops) + nits - len(told)
+    return stops, told, notes, len(found) - len(stops) - len(told)
 
 
-def nits_text(told: List[Smell]) -> str:
-    """What Claude is told of the nits a change made: the first NITS_SHOWN of them, and to end with, the fix lines
-    of the kinds of smell those are, at most NIT_KINDS. Nothing stops on a nit."""
-    shown = "; ".join(f"{s.file.relative_to(s.repo)}:{s.line} {s.text()}" for s in told[:NITS_SHOWN])
-    more = f"; and {len(told) - NITS_SHOWN} more" if len(told) > NITS_SHOWN else ""
-    kinds = list(dict.fromkeys(s.metric for s in told[:NITS_SHOWN]))[:NIT_KINDS]
+def told_text(told: List[Smell]) -> List[str]:
+    """What Claude is told of the smells of a change that stop nothing: its nits, and apart from them the old smells in
+    the code it touches, which can be as bad as any."""
+    nits, old = [s for s in told if not s.touched], [s for s in told if s.touched]
+    return ([nits_text(nits)] if nits else []) + ([old_text(old)] if old else [])
+
+
+def listed(smells: List[Smell]) -> str:
+    """The first TOLD_SHOWN of `smells`, each with its place and its text, and how many more there are."""
+    shown = "; ".join(f"{s.file.relative_to(s.repo)}:{s.line} {s.text()}" for s in smells[:TOLD_SHOWN])
+    return shown + (f"; and {len(smells) - TOLD_SHOWN} more" if len(smells) > TOLD_SHOWN else "")
+
+
+def nits_text(nits: List[Smell]) -> str:
+    """What Claude is told of the nits a change made: the first of them, and to end with, the fix lines of the kinds of
+    smell those are, at most NIT_KINDS."""
+    kinds = list(dict.fromkeys(s.metric for s in nits[:TOLD_SHOWN]))[:NIT_KINDS]
     fix = fix_lines(kinds)
-    return (f"broom: {len(told)} nit(s) this change made worse; nothing stops on them: {shown}{more}"
+    return (f"broom: {len(nits)} nit(s) this change made worse; nothing stops on them: {listed(nits)}"
             + ("\nHow to fix:\n" + "\n".join(fix) if fix else ""))
+
+
+def old_count(old: List[Smell]) -> str:
+    """How many old smells a change touched, and how many of them are past the hard limit."""
+    severe = sum(s.level == "block" for s in old)
+    return f"{len(old)} old smell(s) in the code this change touches, {severe} past the hard limit"
+
+
+def old_text(old: List[Smell]) -> str:
+    """What Claude is told of the old smells in the code a change touches: how bad they are, the worst first. No fix
+    lines come with them, since broom asks for no refactor."""
+    worst = sorted(old, key=lambda s: s.level != "block")
+    return (f"broom: {old_count(old)}. The change made none of them worse, so nothing stops on them, and cleaning them "
+            f"up is the user's to decide: {listed(worst)}")

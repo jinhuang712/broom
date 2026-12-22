@@ -19,12 +19,12 @@ Each term has its meaning, the words that lost to it and its name in the code wh
 | Length | the code lines of a file, a function or a type | — | `file_lines`, `function_lines`, `type_lines` |
 | Soft limit | the size past which a sized smell is a hint | — | `limits[0]` |
 | Hard limit | the size past which a sized smell blocks | — | `limits[1]` |
-| Hint | a smell below its hard limit that stops a commit and a turn's end until it is fixed or accepted | — | `level == "hint"` |
+| Hint | a smell past its soft limit and not its hard one, which stops a commit and a turn's end until it is fixed or accepted when the change made it worse | — | `level == "hint"` |
 | Nit | a slight smell, one a detector guesses, or a test's shape, that is told and stops nothing | note · slight | `level == "nit"` |
 | Test lie | a smell that lets a test pass while the code is wrong: a skipped test, a broad test assertion or none at all, a swallowed error or a suppression, the only smells that keep their level in a test file | — | `TEST_LIES` |
 | Block | the stop of a commit or a turn's end by a finding, and the level of a smell past its hard limit | denial | `level == "block"` |
 | Severe smell | a smell past its hard limit | — | `Issue.severe` |
-| Touched smell | an old sized smell in a function, a type or a file the change touches | — | `Smell.touched` |
+| Touched smell | an old sized smell in a function, a type or a file the change touches, which is told at its level and stops nothing | — | `Smell.touched` |
 | Known issue | a finding accepted with a reason, which broom no longer raises until its code changes | baseline · accepted issue | `baseline.json` |
 | `.broom/` | the folder at the root of a repo's main checkout that holds what broom found there, ignored by git and shared by its worktrees | data folder | `repodata` |
 | Collapsed | hidden by Claude's choice: left out of the lists and still counted in every total | hidden · folded | `known` |
@@ -53,3 +53,5 @@ Each term has its meaning, the words that lost to it and its name in the code wh
 | Pass | a finding that was let through, with how | — | `pass` |
 | Self-waiver | a change that loosens the bar: a looser `.broom.json`, a new suppression or a `--no-verify` commit | waiver | `waiver` |
 | Turn summary | the one line the user sees when a turn let something through | — | `through_line` |
+
+<!-- pmo-doc: 0.2.3 -->

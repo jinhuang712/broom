@@ -107,7 +107,7 @@ A legacy repo holds more old warnings than any change adds, and noise teaches Cl
 - **Stance**: [How much of the code does a check judge?](docs/PHILOSOPHY.md#philosophy-how-much-of-the-code-does-a)
 - **How it works**: [What counts](docs/specs/what-counts.md), [Smells](docs/specs/smells.md)
 
-**Shaped by** (6):
+**Shaped by** (7):
 
 - A smell counts when the change pushed it past a limit, not whenever it grew
 - A renamed file is measured against its old path, and import-only growth doesn't count
@@ -115,6 +115,7 @@ A legacy repo holds more old warnings than any change adds, and noise teaches Cl
 - Dead code counts only on lines the change added
 - A change is told the old smells in the code it touches
 - A length counts code lines, not the lines of a file
+- An old smell in touched code is told at its true level and stops nothing
 
 **Checked by** (1):
 
@@ -145,7 +146,7 @@ A check that can't run isn't Claude's mistake. The cost is that a missing tool l
 
 Nothing is waved through, and nothing traps Claude for good
 
-A linter can be wrong, an issue can predate the change, and a refactor can belong to a later step. So every finding that is more than slight passes fixed, or accepted with one command and a reason, and the reason reaches the user. Trying again is no way out, at a commit or at a turn's end. Where no way out is left, broom lets go after three blocks and tells the user what is still open. The cost is more rounds for each task, and one more step for a finding that was wrong.
+A linter can be wrong, an issue can predate the change, and a refactor can belong to a later step. So every finding that a change adds or makes worse, and that is more than slight, passes fixed, or accepted with one command and a reason, and the reason reaches the user. Trying again is no way out, at a commit or at a turn's end. Where no way out is left, broom lets go after three blocks and tells the user what is still open. The cost is more rounds for each task, and one more step for a finding that was wrong.
 
 **Ask**: Can Claude get past it without a fix or a reason the user sees?
 
@@ -280,3 +281,5 @@ A total that leaves out what Claude accepted reads cleaner than the code is. So 
 **Checked by** (1):
 
 - R8: What is hidden still counts
+
+<!-- pmo-doc: 0.2.3 -->

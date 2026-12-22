@@ -120,13 +120,14 @@ Both rest on the project's own tools. broom detects what a repo needs and sets i
 <a id="proposal-what-we-don-t-want"></a>
 ## What we don't want
 
-6 things the project refuses to become:
+7 things the project refuses to become:
 
 - **A replacement for pre-commit, lefthook or CI**: broom looks after Claude's work and leaves the user's own commits and CI to them.
 - **A linter or a formatter**: broom runs existing ones.
 - **A style**: Defaults exist only where a project has none.
 - **A test runner**: Tests are too slow for a commit check, and CI runs them. broom reads the coverage report a project's own run wrote.
 - **A part of another plugin**: broom stands alone.
+- **A refactorer**: broom finds problems and tells them. The user and the session decide on a refactor, and broom never starts one or sets one off.
 - **A model that judges code**: broom holds no model, and what needs judgment stays with the coding agent.
 
 ---
@@ -146,3 +147,5 @@ A developer who lets Claude Code or Antigravity (AGY) change a repo and wants th
 - **Noise teaches Claude to override broom**: Only what a change made worse counts, and a rule nobody fixes stops interrupting.
 - **A wrong finding holds good work back**: A false positive costs one round.
 - **broom grows heavier than what it guards**: It runs existing tools, and what the record shows as unused is cut.
+
+<!-- pmo-doc: 0.2.3 -->

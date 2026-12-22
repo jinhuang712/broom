@@ -1,5 +1,6 @@
-"""Old smells in touched code: a change is told the old sized smells of the functions and files it touches, never
-those of what it leaves alone; and one already past the hard limit may not grow on a reason alone."""
+"""Old smells in touched code: a change is told the old sized smells of the functions and files it touches, as bad as
+they are, and none of them stops it; it is never told those of what it leaves alone; and one already past the hard limit
+may not grow on a reason alone."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from broom.smells import find_smells
 from broom.state import short_hash
 
 QUIET = {"smells_off": ["dead_code"]}  # a function nothing calls is dead code too: not what these tests are about
-TOUCHED = "you touched it, clean it up in this change"
+TOUCHED = "old, in code this change touches"
 
 
 def ts_function(name: str, lines: int) -> str:
@@ -29,7 +30,7 @@ class TouchedCase(BroomCase):
         return super().repo({".broom.json": json.dumps({**QUIET, **(config or {})}), **files})
 
     def touched(self, repo: Path, *names: str) -> list:
-        """The texts of the touched hints found in `names` against HEAD."""
+        """The texts of the touched smells found in `names` against HEAD."""
         found, _ = find_smells(repo, [repo / n for n in names], "HEAD")
         return [s.text() for s in found if s.touched]
 
@@ -43,14 +44,13 @@ class TouchedCase(BroomCase):
 
 class AcceptedInAWorktreeTest(TouchedCase):
     def test_what_was_accepted_in_a_linked_worktree_stays_known_in_the_main_checkout(self) -> None:
-        text = py_function("legacy", 60)
-        r = self.repo({"a.py": text})
+        r = self.repo({"a.py": py_function("legacy", 40)})
         linked = self.tmp / "linked"
         self.sh(r, "git", "worktree", "add", "-q", str(linked), "-b", "side")
         for tree in (linked, r):  # the same change in both, as when the worktree's work lands on the main checkout
-            (tree / "a.py").write_text(text.replace("x += 3\n", "x += 333\n"))
+            (tree / "a.py").write_text(py_function("legacy", 60))
             self.sh(tree, "git", "add", "a.py")
-        self.assertIn(TOUCHED, self.denied(self.commit(linked, "git commit -m touch")))
+        self.assertIn("over 50; new", self.denied(self.commit(linked, "git commit -m touch")))
         self.assertIn("accepted 1 issue(s)", self.cli(linked, "known", "--accept", "its refactor comes next").stdout)
         self.assertEqual(self.denied(self.commit(linked, "git commit -m touch")), "")
         self.assertEqual(self.denied(self.commit(r, "git commit -m touch")), "", "known there, so known here")
@@ -65,8 +65,8 @@ class AcceptedInAWorktreeTest(TouchedCase):
         self.assertEqual(issue_key(issue), rel, "so a repo moved elsewhere keeps its known issues")
 
 
-class TouchedHintTest(TouchedCase):
-    def test_a_touched_old_function_hints_and_one_beside_it_that_isnt_touched_doesnt(self) -> None:
+class TouchedSmellTest(TouchedCase):
+    def test_a_touched_old_function_is_told_and_one_beside_it_that_isnt_touched_is_not(self) -> None:
         text = py_function("touched_one", 60) + "\n\n" + py_function("left_alone", 70).replace("+=", "-=")
         r = self.repo({"a.py": text})
         (r / "a.py").write_text(text.replace("x += 3\n", "x += 333\n"))
@@ -77,10 +77,11 @@ class TouchedHintTest(TouchedCase):
         (off / "a.py").write_text(text.replace("x += 3\n", "x += 333\n"))
         self.assertEqual(self.touched(off, "a.py"), [], "smells_off turns it off as before")
 
-    def test_a_function_that_shrank_but_is_still_long_hints_too_and_one_that_grew_is_the_old_finding(self) -> None:
+    def test_a_function_that_shrank_but_is_still_long_is_told_and_one_that_grew_is_a_block(self) -> None:
         r = self.repo({"a.py": py_function("legacy", 150)})
         (r / "a.py").write_text(py_function("legacy", 140))
-        self.assertEqual(self.touched(r, "a.py"), [f"legacy is 140 code lines long (over 50; was 150: {TOUCHED})"])
+        self.assertEqual(self.touched(r, "a.py"), [f"legacy is 140 code lines long (hard limit 100; was 150: {TOUCHED})"],
+                         "still past the hard limit, and told so")
         (r / "a.py").write_text(py_function("legacy", 155))
         found, _ = find_smells(r, [r / "a.py"], "HEAD")
         self.assertEqual([(s.level, s.touched) for s in found], [("block", False)], "worse is a block, not a hint")
@@ -106,7 +107,7 @@ class TouchedHintTest(TouchedCase):
         r = self.repo({"a.py": text})
         said = {"many": "many takes 6 parameters (over 5; was 6", "deep": "blocks nest 5 levels deep (over 4; was 5",
                 "branchy": "branchy has complexity 12 (over 10; was 12",
-                "twisty": "a ternary nests inside another (over 0; was 1", "calm": None}
+                "twisty": "a ternary nests inside another (hard limit 0; was 1", "calm": None}
         for name, start in said.items():
             with self.subTest(name):
                 (r / "a.py").write_text(text.replace(f'"mark_{name}"', f'"edited_{name}"'))
@@ -184,10 +185,11 @@ class AcceptTest(TouchedCase):
         again = self.cli(r, "known", "--accept", "please")
         self.assertEqual((again.returncode, again.stdout), (1, ""))
         self.assertIn("1 can't be accepted", again.stderr)
-        (r / "a.py").write_text(py_function("legacy", 140))  # back under its old size: a touched old smell, a hint
+        (r / "a.py").write_text(py_function("legacy", 140))  # back under its old size: a touched old smell, told
         self.sh(r, "git", "add", "a.py")
-        self.assertIn(f"legacy is 140 code lines long (over 50; was 150: {TOUCHED})",
-                      self.denied(self.commit(r, "git commit -m x")), "a hint stops the commit too")
+        out = self.commit(r, "git commit -m x")
+        self.assertEqual(self.denied(out), "", "no worse than it was")
+        self.assertIn(f"legacy is 140 code lines long (hard limit 100; was 150: {TOUCHED})", self.noted(out))
 
     def test_giving_up_ends_the_turn_with_the_grown_smell_open_and_the_next_commit_stops_on_it(self) -> None:
         r = self.repo({"a.py": py_function("legacy", 150)})
@@ -208,22 +210,45 @@ class AcceptTest(TouchedCase):
         self.assertIn("legacy is 155", self.denied(self.commit(r, "git commit -m x")))
 
 
-class HintFlowTest(TouchedCase):
-    def test_a_touched_hint_stops_a_commit_and_a_turn_and_passes_with_a_reason(self) -> None:
-        r = self.repo({"a.py": py_function("middling", 70)})
-        (r / "a.py").write_text(py_function("middling", 70).replace("x += 3\n", "x += 333\n"))
+class ToldFlowTest(TouchedCase):
+    """Broom asks for no refactor, and it plays no problem down (decision touched-smells-told)."""
+
+    def legacy_repo(self) -> Path:
+        old = py_function("middling", 70) + "\n\n" + py_function("severe", 150).replace("+=", "-=")
+        r = self.repo({"a.py": old})
+        (r / "a.py").write_text(old.replace("x += 3\n", "x += 333\n").replace("x -= 3\n", "x -= 333\n"))
         self.sh(r, "git", "add", "a.py")
-        denial = self.denied(self.commit(r, "git commit -m x"))
-        self.assertIn(f"a.py:1:0  function_lines  middling is 70 code lines long (over 50; was 70: {TOUCHED})", denial)
-        self.assertIn("  function_lines: Extract", denial, "its usual fix line, like any block")
+        return r
+
+    def test_a_commit_is_told_the_old_smells_it_touches_at_their_level_and_goes_through(self) -> None:
+        r = self.legacy_repo()
+        out = self.commit(r, "git commit -m x")
+        self.assertEqual(self.denied(out), "")
+        told = self.noted(out)
+        self.assertIn("2 old smell(s) in the code this change touches, 1 past the hard limit", told)
+        severe = f"severe is 150 code lines long (hard limit 100; was 150: {TOUCHED})"
+        middling = f"middling is 70 code lines long (over 50; was 70: {TOUCHED})"
+        self.assertLess(told.index(severe), told.index(middling), "the worst first")
+        self.assertNotIn("nit", told, "neither is slight")
+        self.assertNotIn("How to fix", told, "no refactor is asked for")
+        rows = [json.loads(x) for x in (r / ".broom/ledger.jsonl").read_text().splitlines()]
+        self.assertEqual([(x["rule"], x.get("old")) for x in rows if x["event"] == "hint"], [("function_lines", True)] * 2)
+        self.assertEqual([x for x in rows if x["event"] == "block"], [])
+
+    def test_a_turn_ends_and_the_user_is_told_the_old_smells_it_touched(self) -> None:
+        r = self.legacy_repo()
         self.edit(r, "a.py")
-        reason = self.stop(r)["reason"]
-        self.assertIn(f"middling is 70 code lines long (over 50; was 70: {TOUCHED})", reason)
-        self.assertNotIn("can't be accepted", reason)
-        self.assertEqual(self.cli(r, "known", "--accept", "old and fine").returncode, 0)
-        self.assertEqual(self.stop(r)["systemMessage"],
-                         "broom let 1 through this turn: 1 function_lines (accepted: old and fine)")
-        self.assertEqual(self.commit(r, "git commit -m x"), {}, "known now")
+        self.assertEqual(self.stop(r), {"systemMessage": "broom: 2 old smell(s) in the code this change touches, 1 past "
+                                        "the hard limit: a.py:1 function_lines, a.py:73 function_lines"})
+
+    def test_a_scan_counts_them_apart_from_what_the_change_made_worse(self) -> None:
+        r = self.legacy_repo()
+        out = self.cli(r, "sweep", "--check")
+        self.assertIn("0 code smell(s) the changes made worse, and 2 old smell(s) in the code this change touches, 1 past "
+                      "the hard limit.", out.stdout)
+        self.assertEqual(out.returncode, 1, "a report says what is there")
+        self.assertIn("2 code smell(s) the changes since HEAD made worse or touch: 1 past the hard limit, 1 hints",
+                      self.cli(r, "smells", "--base", "HEAD").stdout)
 
 
 class UntouchedTest(TouchedCase):

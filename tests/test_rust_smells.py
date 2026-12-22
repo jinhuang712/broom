@@ -150,7 +150,7 @@ class RustSmellTest(BroomCase):
         found = self.smells(r)
         self.assertEqual([(s.level, s.metric, s.key, s.touched) for s in found],
                          [("hint", "function_lines", "long_soft", True)], "long_hard, beside it, isn't touched")
-        self.assertIn("you touched it, clean it up in this change", found[0].text())
+        self.assertIn("old, in code this change touches", found[0].text())
 
     def test_a_change_near_the_end_of_a_long_function_with_comments_in_it_touches_it(self) -> None:
         body = "".join(f"    x += {i};\n    // note {i}\n" for i in range(11))  # 13 code lines in 24 lines

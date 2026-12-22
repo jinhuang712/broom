@@ -24,7 +24,7 @@ from .gitcmd import staged
 from .hookmain import EVENTS, run_hook
 from .gitutil import changed_since, ChangedLines, git, git_changed_files, git_root
 from .scaffold import add_default_configs
-from .smells import find_smells
+from .smells import find_smells, old_count
 from .state import say, warn
 from .toolchain import lang_of
 
@@ -61,13 +61,15 @@ def scope_files(args: argparse.Namespace) -> Tuple[List[Path], ChangedLines, Opt
 
 
 def sweep_smells(root: Path, code: List[Path], args: argparse.Namespace) -> int:
-    """Print the code smells in scope: all of them with --all, else those the changes made worse."""
+    """Print the code smells in scope: all of them with --all, else those the changes made worse and, counted apart,
+    the old ones in the code they touch."""
     if setting("smells", root) == "off":
         return 0
     found, notes = find_smells(root, code, None if args.all else (args.base or "HEAD"))
     if found or notes:
-        what = "in the repo" if args.all else "the changes made worse"
-        say(render(f"\n[broom] {len(found)} code smell(s) {what}.", [s.issue() for s in found], notes, set()))
+        old = [s for s in found if s.touched]
+        what = "in the repo" if args.all else "the changes made worse" + (f", and {old_count(old)}" if old else "")
+        say(render(f"\n[broom] {len(found) - len(old)} code smell(s) {what}.", [s.issue() for s in found], notes, set()))
     return len(found)
 
 

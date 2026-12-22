@@ -47,7 +47,7 @@ Findings block the turn's end with the same report as a commit, a hint with the 
 
 Stopping again passes nothing: each stop checks again, with a new edit or without, and blocks while a finding is left. After three blocks the check gives up. It records nothing as known: what the last block showed and is left stays open and is written to the record as `gave-up`, and a commit still stops on it. A finding is the one shown when its key matches, or its file, tool, rule and the text of its line do, as for a function that grew. A finding only that fourth check found, as when a fixed build error lets a linter run at last, Claude never saw: it is written to the record as nothing, and the next check that finds it blocks. The repo's last blocked result lets go of it then, so a later `broom known --accept` can't pass it a second time. The user's line opens with `broom GAVE UP after 3 blocks` and names up to five of the findings left, then up to five of the new ones apart.
 
-A nit never blocks. The user's line at the turn's end tells it, once.
+A nit never blocks, and neither does an old smell in the code the turn touched. The user's line at the turn's end tells them, once, each kind apart, with how many of the old ones are past the hard limit.
 
 ---
 
@@ -86,4 +86,4 @@ Hooks run inside subagents too, with an agent id. A subagent's edits are recorde
 
 - *A subagent's end checks its own edits*
 
-<!-- pmo-doc: 0.1.11 -->
+<!-- pmo-doc: 0.2.3 -->

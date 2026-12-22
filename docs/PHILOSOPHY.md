@@ -83,7 +83,7 @@ Outside these moments broom costs nothing: a hook with nothing to do exits in mi
 
 **Fixed, or let through with a reason the user sees.**
 
-There is no third way out. A check that lets Claude carry on after one more try puts Claude's speed before the code, and the user never learns what was left behind. Claude may have a good reason to leave a finding: a refactor that comes in a later step, or a change too large for now. It then tells the user and doesn't keep the reason to itself. What the user agreed to leave, after talking it through, is let through as well. Only what is slight is told and left at that.
+There is no third way out. A check that lets Claude carry on after one more try puts Claude's speed before the code, and the user never learns what was left behind. Claude may have a good reason to leave a finding: a refactor that comes in a later step, or a change too large for now. It then tells the user and doesn't keep the reason to itself. What the user agreed to leave, after talking it through, is let through as well. Only what is slight, and an old smell that a change touched and left no worse, is told and left at that.
 
 Asking the user is no way out for a finding. It ends the turn with the question put, and the finding stays where it is until the user has answered.
 
@@ -139,9 +139,23 @@ Every skipped check, timeout and fallback is reported. broom doesn't guess: func
 
 **Clean as you go.**
 
-A repo doesn't rot in a day. Rot is small smells that were each cheap to fix on the day they appeared, and that nobody fixed. So broom measures a change against the bar while it is being made, when the fix costs a minute. A change also cleans the old smells in the code it touches, since whoever is in that code now knows it best. It keeps a whole-repo scan for the repos that weren't kept this way, and for the day someone plans their refactor.
+A repo doesn't rot in a day. Rot is small smells that were each cheap to fix on the day they appeared, and that nobody fixed. So broom measures a change against the bar while it is being made, when the fix costs a minute. A change is also told the old smells in the code it touches, since whoever is in that code now knows it best, and whether to clean them is decided there and not by broom. It keeps a whole-repo scan for the repos that weren't kept this way, and for the day someone plans their refactor.
 
 ---
+
+<a id="philosophy-does-broom-refactor"></a>
+## Does broom refactor?
+
+**Never. It sweeps.**
+
+broom finds what is wrong, counts it, ranks it and says where it is. Whether code is refactored, and when and how, is for the user and the session to decide, and the session does the work. So broom starts no refactor and sets none off. A change answers for what it adds or makes worse, and never for what was there before it: an old smell in the code it touches is told, and stops nothing.
+
+<a id="philosophy-does-broom-play-down"></a>
+## Does broom play a problem down?
+
+**It tells every problem, as bad as it is.**
+
+broom never hides a problem, and never lowers how bad one is for the session's sake. How bad a smell is and whether it stops a change are two questions. An old function past the hard limit stops no change that left it no worse, and it is still told as past the hard limit. A lower level that lets a change through would tell the user the code is better than it is.
 
 <a id="philosophy-does-broom-work-with-other"></a>
 ## Does broom work with other plugins?
@@ -149,3 +163,5 @@ A repo doesn't rot in a day. Rot is small smells that were each cheap to fix on 
 **Stand alone.**
 
 broom needs no other plugin and asks none to change. It still has to see the edits other tools make, since an edit it can't see is a change nothing checked. So its edit hook knows the edit tools of Serena.
+
+<!-- pmo-doc: 0.2.3 -->

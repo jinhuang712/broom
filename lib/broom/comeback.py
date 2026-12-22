@@ -179,8 +179,8 @@ def session_note(root: Path) -> Optional[str]:
     return (f"broom: {n} finding{'' if n == 1 else 's'} that stopped a commit or a turn's end "
             f"{'is' if n == 1 else 'are'} still open in this repo{asked_part}: {named(labels)}. No fix or "
             "accept has ended them. Don't interrupt the user's task for this: fix them when it fits, and tell the "
-            "user at a natural point. The next check of their file blocks on them again, where one can be accepted "
-            "with a reason or put to the user.")
+            "user at a natural point. The next check of their file blocks on what isn't committed yet, where it can be "
+            "accepted with a reason or put to the user, and tells an old smell again when the change touches it.")
 
 
 # ---------------------------------------------------------------- the prompt after a question
