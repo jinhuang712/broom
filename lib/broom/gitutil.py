@@ -39,14 +39,46 @@ class Clock:
 
 
 CLOCK = Clock()
+KILL_ROUNDS = 5  # a process may start one more while the others are being ended
 
 
 def kill_group(p: "subprocess.Popen[bytes]") -> None:
-    """End a command and what it started: a linter's own compiler keeps the CPU busy after the linter is gone."""
+    """End a command and what it started: a linter's own compiler keeps the CPU busy after the linter is gone. What
+    moved to a process group of its own, as the `go` that golangci-lint starts, is found by the session the command
+    was started in. A daemon leaves that session, and lives on."""
     try:
         os.killpg(p.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         p.kill()
+    for _ in range(KILL_ROUNDS):
+        left = session_members(p.pid)
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass  # it ended meanwhile
+        if not left:
+            return
+
+
+def session_members(session: int) -> List[int]:
+    """The processes in a session but its leader, whose ID is the session's; none when they can't be listed."""
+    try:
+        if os.path.isdir("/proc"):
+            names = os.listdir("/proc")
+        else:
+            names = subprocess.run(["/bin/ps", "-axo", "pid="], capture_output=True, text=True, timeout=2).stdout.split()
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [int(n) for n in names if n.isdecimal() and int(n) != session and session_of(int(n)) == session]
+
+
+def session_of(pid: int) -> Optional[int]:
+    """The session the process `pid` is in, or None when it is gone or can't be asked about."""
+    try:
+        return os.getsid(pid)
+    except OSError:
+        return None
 
 
 # What every command broom starts gets, in a hook or not: git doesn't wait on a prompt, doesn't take the optional

@@ -18,7 +18,7 @@ This part bounds what one hook run may take: time, cores and waiting. It exists 
 <a id="spec-hook-limits-time"></a>
 ## Time
 
-Both `hooks/hooks.json` (Claude Code) and root `hooks.json` (Antigravity) give every hook a 30-second timeout, the async ones too. The commands a run starts share 25 seconds. A tool is cut off with everything it started, not left compiling in the background. The check then goes ahead without it and says so in a note.
+Both `hooks/hooks.json` (Claude Code) and root `hooks.json` (Antigravity) give every hook a 30-second timeout, the async ones too. The commands a run starts share 25 seconds. A tool is cut off with everything it started, not left compiling in the background: its process group first, then what is left of its session, since golangci-lint starts `go` in a group of its own. A daemon, which leaves the session, lives on. The check then goes ahead without it and says so in a note.
 
 A commit or a stop that a tool kept from finishing is never blocked for it, and the content isn't recorded as passed. At 28 seconds the hook gives up for what no command's timeout reaches.
 
@@ -70,4 +70,4 @@ A hook's own failure never blocks: a broken check lets the commit, the edit or t
 
 - *`tsc` runs without `--incremental`, and jscpd scans the whole repo each time*
 
-<!-- pmo-doc: 0.1.11 -->
+<!-- pmo-doc: 0.2.4 -->

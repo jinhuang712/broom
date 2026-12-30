@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -40,6 +41,23 @@ class HookTimeTests(BroomCase):
         self.assertLess(time.monotonic() - start, 1.0)
         time.sleep(1.4)
         self.assertFalse(marker.exists(), "the command's child outlived the hook's time")
+
+    def outlives(self, how: str) -> bool:
+        """Whether a child that a command starts by `how`, a call in the child before it runs, outlives the command."""
+        marker = self.tmp / f"marker-{how}"
+        child = f"import time; time.sleep(1); open({str(marker)!r}, 'w')"
+        CLOCK.start(0.5)
+        rc, _, _ = run([sys.executable, "-c", f"import os, subprocess, sys; subprocess.Popen([sys.executable, '-c', "
+                        f"{child!r}], preexec_fn=os.{how}).wait()"], self.tmp, timeout=60)
+        self.assertIsNone(rc)
+        time.sleep(1.4)
+        return marker.exists()
+
+    def test_a_child_in_a_process_group_of_its_own_is_cut_off_too(self) -> None:
+        self.assertFalse(self.outlives("setpgrp"), "golangci-lint starts go so, which compiled on after the hook")
+
+    def test_a_daemon_a_command_started_lives_on(self) -> None:
+        self.assertTrue(self.outlives("setsid"), "it left the command's session, to serve the next one as well")
 
     def test_nothing_starts_once_the_time_is_used_up(self) -> None:
         CLOCK.start(0)
