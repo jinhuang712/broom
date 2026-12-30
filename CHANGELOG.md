@@ -2,6 +2,23 @@
 
 ---
 
+## 0.34.3 — 2026-12-31
+
+jscpd, `go vet` and golangci-lint leave nothing behind when broom cuts them off at the timeout: no copy of the repo, no build folder, and no process that runs on.
+
+---
+
+### Fixed
+
+- A duplicate scan that was cut off no longer leaves a checkout of the whole repo in the temporary folder and an entry in `git worktree list`. jscpd deletes both only when it ends by itself. They piled up, one for each scan that ran out of time.
+- `go vet` and golangci-lint no longer leave a `go-build*` folder in the temporary folder when they are cut off.
+- The `go` that golangci-lint starts no longer runs on after broom has cut golangci-lint off. It is in a process group of its own, which broom's kill didn't reach.
+- What a broom left that was killed itself, with every tool it had started, is removed by the next one that runs such a tool.
+
+What an earlier version left stays where it is. Look for `cpd-base-ref-*` in the system's temporary folder and in `git worktree list`. `git worktree remove -f -f <path>` removes one with its entry.
+
+---
+
 ## 0.34.2 — 2026-12-22
 
 A tool that gives no verdict can no longer close a finding or pass a new one. This holds for smells read with ast-grep and for a tool that fails on the base of a change alone.
