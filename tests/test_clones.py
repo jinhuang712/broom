@@ -3,13 +3,22 @@ them (decision 056)."""
 
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from support import BroomCase
 
+from broom import clones
 from broom.clones import find_clones
 from broom.smells import find_smells
+
+# What jscpd 5.4.3 does for `--baseline-from-ref`: a linked worktree of the base in the temporary folder, which it
+# removes when it ends by itself and leaves when a signal ends it. git locks a worktree until it is checked out.
+CHECKS_OUT = 'tree="$TMPDIR/cpd-base-ref-$$-0"; git worktree add -q --detach "$tree" HEAD; '
 
 
 class CloneLinesTest(BroomCase):
@@ -52,6 +61,57 @@ class CloneLinesTest(BroomCase):
         (r / "b.py").write_text(f"def two(x):\n{body}    return x\n")
         pairs = {tuple(sorted((c.rel, c.other))) for c in find_clones(r, None, 10, [], [])}
         self.assertEqual(pairs, {("a.py", "b.py")}, "the worktree's a.py is a.py, not a copy of it")
+
+
+class BaseCheckoutTest(BroomCase):
+    """jscpd's checkout of the base goes with the run that made it, however jscpd ended."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.temp = self.tmp / "temp"  # the system's temporary folder, for this process and for what it starts
+        self.temp.mkdir()
+        for patch in (mock.patch.object(tempfile, "tempdir", str(self.temp)), mock.patch.object(clones, "TIMEOUT", 2)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.r = self.repo({"a.py": "x = 1\n"})
+
+    def scan(self, script: str) -> list:
+        """The notes of a scan against HEAD with `script` in place of jscpd."""
+        env = {**self.fake_path(keep=("sleep",), fakes={"jscpd": script}), "TMPDIR": str(self.temp)}
+        notes: list = []
+        with mock.patch.dict(os.environ, env):
+            find_clones(self.r, "HEAD", 10, [], notes)
+        return notes
+
+    def worktrees(self) -> list:
+        """The names of the folders git lists as the repo's worktrees, the main one first."""
+        rows = self.sh(self.r, "git", "worktree", "list", "--porcelain").splitlines()
+        return [Path(row.split(" ", 1)[1]).name for row in rows if row.startswith("worktree ")]
+
+    def assert_nothing_left(self) -> None:
+        self.assertEqual(list(self.temp.iterdir()), [], "a checkout of the whole repo stayed on the disk")
+        self.assertEqual(self.worktrees(), [self.r.name], "git still lists it")
+
+    def test_a_scan_cut_off_at_the_timeout_leaves_no_checkout(self) -> None:
+        self.assertEqual(self.scan(CHECKS_OUT + "sleep 30"), ["timeout:jscpd"])
+        self.assert_nothing_left()
+
+    def test_a_checkout_cut_off_half_way_is_locked_and_goes_too(self) -> None:
+        self.assertEqual(self.scan(CHECKS_OUT + 'git worktree lock "$tree"; sleep 30'), ["timeout:jscpd"])
+        self.assert_nothing_left()
+
+    def test_a_jscpd_that_crashed_leaves_no_checkout(self) -> None:
+        self.assertEqual(self.scan(CHECKS_OUT + "kill -KILL $$"), ["failed:jscpd failed: no report"])
+        self.assert_nothing_left()
+
+    def test_the_persons_own_worktrees_stay_even_one_whose_folder_is_away(self) -> None:
+        for name in ("mine", "unmounted"):
+            self.sh(self.r, "git", "worktree", "add", "-q", "--detach", str(self.tmp / name))
+        (self.tmp / "unmounted").rename(self.tmp / "elsewhere")
+        self.scan(CHECKS_OUT + "sleep 30")
+        self.assertEqual(self.worktrees(), [self.r.name, "mine", "unmounted"])
+        self.assertTrue((self.tmp / "mine" / "a.py").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

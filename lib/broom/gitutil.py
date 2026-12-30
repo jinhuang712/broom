@@ -160,6 +160,15 @@ def git_root(d: Path) -> Optional[Path]:
 _main_roots: Dict[Path, Path] = {}
 
 
+def linked_git_dir(tree: Path) -> Optional[Path]:
+    """The git directory a linked worktree at `tree` has of its own in its repo, which is its entry in git's list of
+    worktrees, as the `.git` file there names it; None when no such file does."""
+    try:
+        return tree / (tree / ".git").read_text().split("gitdir:", 1)[1].strip()  # an absolute path stays as it is
+    except (OSError, IndexError):
+        return None
+
+
 def shared_git_dir(root: Path) -> Optional[Path]:
     """The git directory the worktree at `root` shares with its main checkout, read from git's own files without
     starting git: `.git` itself in a main checkout; from a linked worktree, where `.git` is a file that names the
@@ -170,10 +179,10 @@ def shared_git_dir(root: Path) -> Optional[Path]:
     dot = root / ".git"
     if dot.is_dir():
         return dot.resolve()
+    own = linked_git_dir(root)
     try:
-        own = root / dot.read_text().split("gitdir:", 1)[1].strip()  # an absolute path stays as it is
-        return (own / (own / "commondir").read_text().strip()).resolve()
-    except (OSError, IndexError):
+        return (own / (own / "commondir").read_text().strip()).resolve() if own else None
+    except OSError:
         return None
 
 
