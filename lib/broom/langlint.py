@@ -12,6 +12,7 @@ from typing import List, Optional, Tuple
 
 from .findings import FINISHED, Findings, Issue, failed_run, failure, resolve_in, targets
 from .gitutil import run
+from .scratch import run_apart
 from .state import DATA_ROOT, DEFAULTS, keep_newest, short_hash
 from .toolchain import GOLANGCI_CFG, find_up
 
@@ -41,7 +42,7 @@ def _golangci(module: Path, files: List[Path], stop: Path, *, whole: bool) -> Fi
         return [], ["missing:golangci-lint (brew install golangci-lint)"]
     cfg = find_up(module, GOLANGCI_CFG, stop) or DEFAULTS / "golangci.yml"
     pkgs = ["./..."] if whole else sorted({"./" + os.path.relpath(f.parent, module) for f in files})
-    rc, out, err = run([
+    rc, out, err = run_apart([
         exe, "run", "-c", str(cfg), "--path-mode=abs", "--output.json.path=stdout", "--output.text.path=stderr",
         "--show-stats=false", "--max-issues-per-linter=0", "--max-same-issues=0", "--allow-parallel-runners", *pkgs,
     ], module, timeout=150, env={"GOLANGCI_LINT_CACHE": str(golangci_cache(module))})
@@ -74,7 +75,7 @@ def _vet(module: Path, files: List[Path]) -> Findings:
     if not go:
         return [], []
     edited_dirs = {f.parent for f in files}
-    rc, out, err = run([go, "vet", "./..."], module, timeout=150)
+    rc, out, err = run_apart([go, "vet", "./..."], module, timeout=150)
     if rc is None:
         return [], [f"timeout:go vet in {module}"]
     errors = [m for m in map(VET_TYPE_ERROR.match, (err + out).splitlines()) if m]

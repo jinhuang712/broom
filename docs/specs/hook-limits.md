@@ -20,6 +20,8 @@ This part bounds what one hook run may take: time, cores and waiting. It exists 
 
 Both `hooks/hooks.json` (Claude Code) and root `hooks.json` (Antigravity) give every hook a 30-second timeout, the async ones too. The commands a run starts share 25 seconds. A tool is cut off with everything it started, not left compiling in the background: its process group first, then what is left of its session, since golangci-lint starts `go` in a group of its own. A daemon, which leaves the session, lives on. The check then goes ahead without it and says so in a note.
 
+jscpd, `go vet` and golangci-lint make big temporary folders and delete them only when they end by themselves. So each run of theirs gets a folder of broom's own, which broom deletes however the run ended. A broom that was killed leaves that folder, and the next one that needs a folder removes those whose process is gone.
+
 A commit or a stop that a tool kept from finishing is never blocked for it, and the content isn't recorded as passed. At 28 seconds the hook gives up for what no command's timeout reaches.
 
 A check that ran out of time after 10 seconds is skipped until the repo's HEAD moves, in every session, with a note. A session scan that ran out of time keeps what it counted as a floor and runs again at the next session start.

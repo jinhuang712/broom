@@ -8,21 +8,18 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import tempfile
-import time
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from .codelines import Lines, code_lines
-from .gitutil import git, linked_git_dir, run, worktrees
+from .gitutil import git, run, worktrees
 from .imports import import_lines
+from .scratch import scratch, temp_env
 
 SIDES = ("firstFile", "secondFile")  # the two copies in one of jscpd's clones
 FORMATS = "javascript,typescript,jsx,tsx,python,go,swift,rust,css,scss,less"
 TIMEOUT = 120
-REMOVE_TRIES = 10  # at a folder a process that was just killed may still write a last file into
 GLOB_CHARS = "\\*?[]{}!"  # what jscpd's globs read; escaped, each matches itself
 
 
@@ -59,7 +56,7 @@ def run_jscpd(repo: Path, args: List[str], report: str, skip_dirs: List[str], no
     ignore = ["-i", ",".join(skipped)] if skipped else []
     with scratch() as out:
         cmd = [exe, *args, "-r", "json", "-o", str(out), "--no-tips", "-s", *ignore, "."]
-        rc, _, err = run(cmd, repo, timeout=TIMEOUT, env={"TMPDIR": str(out)})
+        rc, _, err = run(cmd, repo, timeout=TIMEOUT, env=temp_env(out))
         if rc is None:
             notes.append("timeout:jscpd")
             return None
@@ -68,33 +65,6 @@ def run_jscpd(repo: Path, args: List[str], report: str, skip_dirs: List[str], no
         except (OSError, ValueError):
             notes.append(f"failed:{failure_note(err)}")
             return None
-
-
-@contextmanager
-def scratch() -> Iterator[Path]:
-    """The temporary folder of one jscpd run, for its report and for the linked worktree it checks the base out into.
-    Both are gone when the block ends, and so is the worktree's entry in git. jscpd removes its worktree when it ends
-    by itself, and acts on no signal: one ended at the timeout, even by a SIGTERM, leaves the whole checkout.
-
-    The entry is removed by hand, as jscpd does it. git refuses a worktree whose checkout was cut off, which is still
-    locked, `git worktree prune` would drop the person's own worktrees whose folder is away, and a hook that ran out
-    of time starts no command."""
-    out = Path(tempfile.mkdtemp(prefix="broom-jscpd-"))
-    try:
-        yield out
-    finally:
-        entries = [own for own in map(linked_git_dir, out.iterdir()) if own and own.parent.name == "worktrees"]
-        for folder in (*entries, out):
-            remove_folder(folder)
-
-
-def remove_folder(folder: Path) -> None:
-    """Delete `folder` with all it holds, and leave without an error what can't be deleted."""
-    for _ in range(REMOVE_TRIES):
-        shutil.rmtree(folder, ignore_errors=True)
-        if not folder.exists():
-            return
-        time.sleep(0.05)
 
 
 def nested_worktrees(repo: Path) -> List[str]:

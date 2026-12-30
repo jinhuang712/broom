@@ -26,6 +26,7 @@ from .reading import BROOM
 from .rustcycles import rust_folder_cycles, rust_import_cycles
 from .rustlint import RUST_LINTS, RUST_FLAGS, config_text, fn_span, read as rust_read, thresholds
 from .rustmeasure import FN_RULES, rust_tree
+from .scratch import run_apart
 from .state import DATA_ROOT, keep_newest, short_hash
 from .swiftcheck import swift_deprecated
 from .swiftmeasure import swift_unused
@@ -135,9 +136,9 @@ def go_found(repo: Path, rels: List[str], notes: List[str], budget: Budget) -> L
             pkgs = buildable(module, sorted({"./" + os.path.relpath(f.parent, module) for f in files}), timeout)
             if not pkgs:
                 continue
-            rc, out, err = run([exe, "run", "--allow-parallel-runners", "-c", str(cfg), "--output.json.path", "stdout",
-                                "--output.text.path", "stderr", "--show-stats=false", *pkgs], module,
-                               timeout=timeout, env={"GOLANGCI_LINT_CACHE": str(golangci_cache(module))})
+            rc, out, err = run_apart([exe, "run", "--allow-parallel-runners", "-c", str(cfg), "--output.json.path",
+                                      "stdout", "--output.text.path", "stderr", "--show-stats=false", *pkgs], module,
+                                     timeout=timeout, env={"GOLANGCI_LINT_CACHE": str(golangci_cache(module))})
             if rc is None:
                 notes.append(f"timeout:golangci-lint measuring smells in {module}")
                 continue

@@ -20,6 +20,7 @@ from .pyasserts import empty_tests
 from .jsmeasure import measure_js
 from .reading import BROOM, TOOL_TIMEOUT, Limits, Raw, Reader, match, number, quoted_name
 from .rustmeasure import rust_text
+from .scratch import run_apart
 from .setters import snake_setter
 from .smell import nothing_key
 from .swiftmeasure import span_from, swift_text
@@ -254,8 +255,8 @@ def measure_go(r: Reader, rels: List[str], lim: Limits, _start: Path) -> None:
     cfg = r.root.parent / f"{r.root.name}-golangci.yml"
     cfg.write_text(golangci_config(lim))
     env = {"GOLANGCI_LINT_CACHE": str(r.root.parent / f"{r.root.name}-gocache")}
-    done = run([exe, "run", "--allow-parallel-runners", "-c", str(cfg), "--output.json.path", "stdout",
-                "--output.text.path", "stderr", "--show-stats=false", "./..."], r.root, timeout=TOOL_TIMEOUT, env=env)
+    done = run_apart([exe, "run", "--allow-parallel-runners", "-c", str(cfg), "--output.json.path", "stdout",
+                      "--output.text.path", "stderr", "--show-stats=false", "./..."], r.root, TOOL_TIMEOUT, env)
     r.tool = "golangci-lint"
     for d in (r.json(done, {}, FINISHED) or {}).get("Issues") or []:
         read = golangci_read(d.get("FromLinter", ""), d.get("Text", ""))
